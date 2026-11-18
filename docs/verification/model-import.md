@@ -1,5 +1,38 @@
 # Model Import — Verification Evidence
 
+## Journaled emulator copy — heap samples retained, UI progress unverified
+
+On 2026-11-18 the owner approved one 4 GiB replacement of the synthetic fixture
+on `emulator-5554` (qemu=1). The first preflight stopped at Home without writes.
+After verifying the expected launcher, fixture, APK/UID and rotation, a normal
+launch reached the idle app. Headroom was 10,862,325,760 bytes (8,657,043,456
+required). A fresh observer armed before the single SAF source tap.
+
+- **Heap sampled during copying:** Five verified partial-copy brackets on the
+  same candidate and process. Combined Java/native heap size was **29,101–29,189
+  KiB**, with observed total PSS **55,020–56,762 KiB**. The final bracket was
+  **2,502,893,568 → 2,870,214,680 bytes**, both above 2 GiB and below 4 GiB.
+  These are sampled values, not peak heap or a universal memory bound.
+- **UI progress incomplete:** No numeric UI progress readings were retained.
+  The terminal row records a failed snapshot before meminfo; the original result
+  reports `transport deadline expired`. No rejecting candidate size was observed.
+  The journal retained all five valid samples; no progress or app-failure claim.
+- **Commit and cleanup verified separately:** The immediate automated postflight
+  rejected the metadata; its original `BLOCKED` result is preserved. A later
+  read-only check matched the candidate first observed at **185,597,976 bytes**
+  to the newly selected **4,294,967,296-byte** payload by inode, model ID, prefix,
+  record, and UI. APK/UID, rotation and selection epoch were unchanged. Only the
+  generated external source was removed; the new private fixture (inode 1024059)
+  remains selected. No inference or body-integrity claim.
+
+Evidence: `.cache/model-import/mi-21-emulator-live-progress-journal-20261118T094234Z/`
+(`result.json`, `batch-audit.json`, `fixture-cleanup.json`, and under
+`live-progress-journal/`, `live-samples.jsonl` and `commit-postflight-read-only.json`).
+The host audit verified the five brackets, 36 parent files and 41 local-file
+hashes before bookkeeping. All 54 affected shared host guards passed. No further
+import, S25 access, Cancel retest, settings change or MI-22 action. MI-21 remains
+open; next focus is numeric UI progress, not repeating heap measurement alone.
+
 ## Host live-sampling evidence retention
 
 `LiveCollector.collect_to_file()` writes each validated progress event and each
@@ -13,10 +46,9 @@ The reader now drains complete buffered event lines in batches of at most
 
 Host regressions cover completion mid-bracket, earlier rows surviving rejection,
 existing-file protection, redaction, teardown failure and event batch boundaries.
-**258 Python tests pass.** No device I/O or app/build changes. The prior run below
-is unchanged; the next device run must use a fresh evidence path and requires
-separate scope. Snapshot latency and progress/heap coverage on Android remain
-unverified.
+**258 Python tests passed** in this host slice, with no device I/O or app/build
+changes. The later journaled emulator run above shows retained heap brackets;
+its numeric UI progress series is still unverified.
 
 ## Emulator live-copy result
 
