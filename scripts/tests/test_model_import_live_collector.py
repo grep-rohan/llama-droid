@@ -1,5 +1,8 @@
 """Synthetic callback integration only; no Android events/memory are fabricated."""
 import copy
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 from model_import_device import Failure
@@ -99,6 +102,86 @@ class CollectorTest(unittest.TestCase):
         self.collector.arm(); self.frames[1] = None
         with self.assertRaises(Failure): self.collect()
         self.assertEqual(self.closed, [22])
+
+    def collect_with_evidence(self, write):
+        return self.collector.collect(self.snapshot, self.memory, self.expected,
+                                      start_event_uptime_ms=2000, write_evidence=write)
+
+    def test_streamed_progress_and_heap_survive_a_full_candidate_rejection(self):
+        self.collector.arm()
+        # One heap sample is valid; the next meminfo finishes after the partial window.
+        self.frames[3]['candidate']['bytes'] = 2**32
+        rows = []
+        with self.assertRaises(Failure):
+            self.collect_with_evidence(lambda row: rows.append((row, self.calls[-1])))
+        self.assertEqual([row['kind'] for row, _ in rows], ['progress', 'heap', 'progress', 'terminal'])
+        self.assertEqual([when for _, when in rows[:3]], ['read', 'snapshot', 'read'])
+        self.assertEqual(rows[-1][0], dict(kind='terminal', status='INCOMPLETE', stage='after_meminfo',
+                                         reason='candidate_not_partial', candidate_bytes=2**32,
+                                         observer_closed=True))
+        self.assertEqual(self.calls.count('memory'), 2)
+
+    def test_disk_journal_keeps_partial_samples_and_refuses_to_overwrite(self):
+        self.collector.arm(); self.frames[3]['candidate']['bytes'] = 2**32
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'live-samples.jsonl'
+            def memory(deadline):
+                rows = [json.loads(line) for line in path.read_text().splitlines()]
+                self.assertEqual(rows[-1]['kind'], 'progress')
+                return self.memory(deadline)
+            with self.assertRaises(Failure):
+                self.collector.collect_to_file(path, self.snapshot, memory, self.expected, start_event_uptime_ms=2000)
+            saved = path.read_bytes()
+            self.assertEqual([json.loads(line)['kind'] for line in saved.splitlines()],
+                             ['progress', 'heap', 'progress', 'terminal'])
+            other = LiveCollector(self.read, self.close, 2**32, 20, clock=lambda: self.now)
+            with self.assertRaisesRegex(Failure, 'evidence file already exists'):
+                other.collect_to_file(path, self.snapshot, self.memory, self.expected, start_event_uptime_ms=2000)
+            self.assertTrue(other.closed)
+            self.assertEqual(path.read_bytes(), saved)
+
+    def test_missing_candidate_before_meminfo_records_stage_not_guessed_size(self):
+        self.collector.arm(); self.frames[0] = None
+        rows = []
+        with self.assertRaises(Failure): self.collect_with_evidence(rows.append)
+        self.assertEqual([row['kind'] for row in rows], ['progress', 'terminal'])
+        self.assertEqual(rows[-1]['stage'], 'before_meminfo')
+        self.assertEqual(rows[-1]['reason'], 'candidate_missing')
+        self.assertNotIn('candidate_bytes', rows[-1])
+        self.assertNotIn('memory', self.calls)
+
+    def test_valid_progress_in_same_read_as_reordered_event_is_not_lost(self):
+        self.collector.arm(); self.chunks[0] += event(99, 2002)
+        rows = []
+        with self.assertRaises(Failure): self.collect_with_evidence(rows.append)
+        self.assertEqual([row['kind'] for row in rows], ['progress', 'terminal'])
+        self.assertEqual(rows[0]['sample']['bytes'], 100)
+        self.assertEqual(rows[-1]['stage'], 'read_events')
+        self.assertNotIn('snapshot', self.calls)
+
+    def test_evidence_writer_failure_is_redacted_and_stops_reads(self):
+        self.collector.arm()
+        def broken(_): raise OSError('private filesystem path')
+        with self.assertRaisesRegex(Failure, 'evidence write failed') as error:
+            self.collect_with_evidence(broken)
+        self.assertNotIn('private', str(error.exception))
+        self.assertNotIn('snapshot', self.calls)
+        self.assertEqual(self.closed, [22])
+
+    def test_teardown_failure_cannot_emit_successful_terminal(self):
+        self.collector.arm()
+        self.collector.close_events = lambda end: (_ for _ in ()).throw(RuntimeError('private diagnostic'))
+        rows = []
+        with self.assertRaises(Failure): self.collect_with_evidence(rows.append)
+        self.assertEqual([row['kind'] for row in rows].count('heap'), 3)
+        self.assertEqual(rows[-1], dict(kind='terminal', status='INCOMPLETE', stage='teardown',
+                                       reason='observer_close_failed', observer_closed=False))
+        self.assertNotIn('private', repr(rows))
+
+    def test_completed_series_has_terminal_after_observer_close(self):
+        self.collector.arm(); rows = []
+        self.collect_with_evidence(lambda row: rows.append((row['kind'], bool(self.closed))))
+        self.assertEqual(rows, [('progress', False), ('heap', False)]*3+[('terminal', True)])
 
     def test_eof_and_truncated_events_block(self):
         self.chunks = [event()[:-2], None]

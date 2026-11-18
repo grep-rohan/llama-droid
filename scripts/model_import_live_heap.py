@@ -9,6 +9,21 @@ import stat
 from model_import_device import Failure
 
 
+class CandidateNotPartial(Failure):
+    """A size observation, not a proof of ownership or successful commit."""
+
+    def __init__(self, size):
+        super().__init__('strictly partial candidate with complete fixture prefix required')
+        self.size = size
+
+
+def require_partial_size(size, total):
+    if type(size) is not int or not 0 <= size < 2**63:
+        raise Failure('invalid candidate size')
+    if not 64 <= size < total:
+        raise CandidateNotPartial(size)
+
+
 def verify_live_heap(before, memory, after, expected, total):
     def require(condition):
         if not condition:
@@ -35,7 +50,7 @@ def verify_live_heap(before, memory, after, expected, total):
             require(all(candidate[k] == owner[k] for k in ['inode', 'name_sha256', 'prefix_sha256']))
             require(integer(candidate['mode']) and stat.S_ISREG(candidate['mode']))
             require(type(candidate['links']) is int and candidate['links'] == 1)
-            require(integer(candidate['bytes'], 64) and candidate['bytes'] < total)
+            require_partial_size(candidate['bytes'], total)
             counts.append(candidate['bytes'])
         require(counts[0] <= counts[1])
         require(type(memory['pid']) is int and memory['pid'] == process['pid'])

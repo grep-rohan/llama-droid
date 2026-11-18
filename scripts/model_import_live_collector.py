@@ -5,11 +5,13 @@ absolute deadline supplied to it. A successful return is partial-copy evidence,
 not a committed import, peak heap or MI-21 acceptance result.
 """
 import copy
+import json
 import math
+from pathlib import Path
 import time
 
 from model_import_device import Failure
-from model_import_live_heap import verify_live_heap
+from model_import_live_heap import CandidateNotPartial, require_partial_size, verify_live_heap
 from model_import_progress_events import ProgressEvents
 
 
@@ -84,11 +86,47 @@ class LiveCollector:
             if not self._armed:
                 self.close()
 
-    def collect(self, snapshot, meminfo, expected, *, start_event_uptime_ms):
+    def collect_to_file(self, path, snapshot, meminfo, expected, *, start_event_uptime_ms):
+        """Use a new run-local JSONL file; flush each row without claiming fsync."""
+        with self:
+            try:
+                stream = Path(path).open('x', encoding='utf-8', buffering=1, newline='\n')
+            except FileExistsError:
+                raise Failure('live evidence file already exists; no overwrite') from None
+            except OSError:
+                raise Failure('live evidence file unavailable; details suppressed') from None
+            with stream:
+                return self.collect(snapshot, meminfo, expected, start_event_uptime_ms=start_event_uptime_ms,
+                                    write_evidence=lambda row: stream.write(json.dumps(row, separators=(',', ':'))+'\n'))
+
+    def collect(self, snapshot, meminfo, expected, *, start_event_uptime_ms, write_evidence=None):
+        """Stream bounded numeric samples and a terminal outcome to an optional sink.
+
+        Progress rows are validated UI events, not independently proven copy bytes.
+        Heap rows are emitted only after both partial snapshots pass the guard.
+        The sink owns persistence and must return promptly.
+        """
         if not self._armed or self._used or self.closed:
             raise Failure('fresh armed collector required; collection is one-shot')
         self._used = True
+        stage, reason, size = 'setup', 'setup_failed', None
+        result = None
+        sink_failed = False
+
+        def emit(row):
+            nonlocal sink_failed
+            if write_evidence is None or sink_failed:
+                return
+            try:
+                write_evidence(copy.deepcopy(row))
+            except Exception:
+                sink_failed = True
+                raise Failure('live evidence write failed; details suppressed') from None
+
         try:
+            if write_evidence is not None and not callable(write_evidence):
+                sink_failed = True
+                raise Failure('callable evidence sink required')
             if (not callable(snapshot) or not callable(meminfo) or not isinstance(expected, dict)
                     or type(start_event_uptime_ms) is not int or not 0 < start_event_uptime_ms < 2**63):
                 raise Failure('copy baseline, event cutoff and bounded callbacks required')
@@ -98,26 +136,65 @@ class LiveCollector:
             self._events = ProgressEvents(self.total, not_before_uptime_ms=start_event_uptime_ms)
             heaps = []
             for _ in range(32):
-                self._pump()
+                stage, reason = 'read_events', 'event_read_or_validation_failed'
+                start = len(self._events.samples)
+                try:
+                    self._pump()
+                finally:
+                    for point in self._events.samples[start:]:
+                        if 0 < point['bytes'] < self.total:
+                            emit(dict(kind='progress', sample=point))
+                stage, reason = 'before_meminfo', 'snapshot_failed'
                 before = self._call(snapshot)
                 if before is None:
+                    reason = 'candidate_missing'
                     raise Failure('owned partial candidate no longer observed')
+                try:
+                    require_partial_size(before['candidate']['bytes'], self.total)
+                except (KeyError, TypeError):
+                    raise Failure('missing candidate metadata before meminfo') from None
+                stage, reason = 'meminfo', 'memory_read_failed'
                 memory = self._call(meminfo)
+                stage, reason = 'after_meminfo', 'snapshot_failed'
                 after = self._call(snapshot)
                 if after is None:
+                    reason = 'candidate_missing'
                     raise Failure('copy interval ended during memory; sample rejected')
+                reason = 'heap_bracket_rejected'
                 sample = verify_live_heap(before, memory, after, expected, self.total)
                 if heaps and sample['candidate_bytes_before'] < heaps[-1]['candidate_bytes_after']:
+                    reason = 'candidate_counter_rewound'
                     raise Failure('candidate counter decreased between heap intervals')
                 heaps.append(sample)
+                emit(dict(kind='heap', sample=sample))
                 progress = [p for p in self._events.samples if 0 < p['bytes'] < self.total]
                 if (len(heaps) >= 3 and len(progress) >= 3
                         and heaps[0]['candidate_bytes_before'] < 2**31 < heaps[-1]['candidate_bytes_after']
                         and progress[0]['bytes'] < 2**31 < progress[-1]['bytes']
                         and progress[-1]['bytes'] <= heaps[-1]['candidate_bytes_after']):
+                    stage, reason = 'read_events', 'event_read_or_validation_failed'
                     self._events.finish()
-                    return dict(status='OBSERVED_PARTIAL_COPY_ONLY', progress_samples=copy.deepcopy(progress),
-                                heap_samples=heaps, sampled_not_peak_heap=True, committed_import_proven=False)
+                    result = dict(status='OBSERVED_PARTIAL_COPY_ONLY', progress_samples=copy.deepcopy(progress),
+                                  heap_samples=heaps, sampled_not_peak_heap=True, committed_import_proven=False)
+                    return result
+            stage, reason = 'sample_limit', 'insufficient_samples'
             raise Failure('insufficient live progress/heap within sample bound')
+        except CandidateNotPartial as failure:
+            reason, size = 'candidate_not_partial', failure.size
+            raise
         finally:
-            self.close()
+            observer_closed = False
+            try:
+                self.close()
+                observer_closed = True
+            finally:
+                if observer_closed and result is not None:
+                    emit(dict(kind='terminal', status=result['status'], observer_closed=True))
+                else:
+                    if result is not None:
+                        stage, reason = 'teardown', 'observer_close_failed'
+                    terminal = dict(kind='terminal', status='INCOMPLETE', stage=stage, reason=reason,
+                                    observer_closed=observer_closed)
+                    if type(size) is int and 0 <= size < 2**63:
+                        terminal['candidate_bytes'] = size
+                    emit(terminal)

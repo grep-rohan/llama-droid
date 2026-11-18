@@ -8,6 +8,7 @@ import stat
 import time
 
 from model_import_device import Budget, Failure
+from model_import_live_heap import require_partial_size
 
 TARGET='io.github.greprohan.llamadroid'
 
@@ -109,8 +110,8 @@ class LiveCopyCallbacks:
                     or next(v for v in entries if v['kind']=='payload')!=self.payload):
                 raise Failure('old selected record or payload changed')
             candidates=[v for v in entries if v['kind']=='candidate']
-            if candidates and not 64<=candidates[0]['bytes']<self.total:
-                raise Failure('strictly partial candidate with complete fixture prefix required')
+            if candidates:
+                require_partial_size(candidates[0]['bytes'], self.total)
             return candidates[0] if candidates else None
         except (KeyError,TypeError,StopIteration): raise Failure('invalid model inventory') from None
 
