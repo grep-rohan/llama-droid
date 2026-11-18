@@ -485,6 +485,7 @@ Record the exact tool path/version and decoded production/test declarations sepa
   - [x] Retain actual emulator heap samples during a verified 4 GiB copy, including a partial bracket entirely above 2 GiB. Five samples are recorded; they are not peak heap or S25 evidence.
   - [x] Prepare and host-test a bounded screenshot observer for the numeric progress label. It does not rely on accessibility events or UI idle.
   - [x] Verify emulator numeric UI progress using screenshots tied to the same partial candidate: 20% → 37% → 56% → 82% across 2 GiB. Physical S25 verification remains separate.
+  - [x] Verify the S25 returns to the idle app after owner-operated lock/unlock with the selected model unchanged. [Device evidence](../docs/verification/model-import.md#mi-21-s25-idle-lockunlock--pass); locking during an active import was not tested.
 
 **Description:** Exercise the actual launcher, local provider/picker and Activity lifecycle manually, including a real copied length beyond 2 GiB.
 

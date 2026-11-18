@@ -1,5 +1,22 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 idle lock/unlock — PASS
+
+The owner approved one normal app launch and performed the lock/unlock. On the
+Galaxy S25, the app was idle before locking and returned to the foreground idle
+UI after unlock without a second launch. Android reported a visible,
+non-occluded keyguard with input restricted while locked. The
+**1,846,240,768-byte** selection, stored record and payload metadata remained
+unchanged before, during and after the lock; the installed production APK and
+UID also matched. An initial return check found the phone still locked at query
+time and did not count as a pass; the subsequent awake, unlocked check did.
+
+Evidence: `.cache/model-import/mi-21-s25-idle-lock-20261118T181054Z/`
+(`before-lock.json`, `while-locked.json`, `after-unlock.json`). No import, model
+replacement, settings change, or automated lock/unlock input. This verifies idle
+lock/unlock only, not the credential mechanism or locking during an active copy.
+Full MI-21 remains open.
+
 ## MI-21 S25 read-only preflight — PASS
 
 On 2026-11-18 the owner approved a read-only wireless ADB preflight on the
@@ -11,10 +28,8 @@ matched the prior S25 baseline. No model-body read, app launch, installation,
 settings change, import, or other device mutation occurred. Evidence:
 `.cache/model-import/mi-21-s25-readonly-20261118T180050Z/preflight.json`.
 
-This establishes the installed app and selection baseline only. Next proposed
-check: open the app normally, have the owner lock and unlock the phone, then
-verify the same selection and idle UI. It requires separate approval and does
-not replace the selected model or exercise an active import.
+This establishes the installed app and selection baseline only. The later,
+separately approved idle lock/unlock check is recorded above.
 
 ## MI-21 numeric UI progress — emulator PASS
 
