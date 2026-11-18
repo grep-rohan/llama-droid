@@ -1,5 +1,18 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 rotation with SAF picker open — PASS
+
+The owner rotated the S25 from portrait to landscape while the system file
+picker was open. The same pending selection record and app process survived
+rotation. One verified Back dismissed the picker and cleared the pending
+request. The app returned to idle with the same model selected, its private
+payload metadata intact, and the audited APK and UID unchanged.
+
+No document was selected, no import was started, and no settings were changed.
+This verifies picker rotation only, not rotation during an active import.
+Evidence: `.cache/model-import/mi-21-s25-picker-rotation-20261118T185955Z/`
+(`picker-before-rotation.json`, `picker-after-rotation.json`, `result.json`).
+
 ## MI-21 S25 4 GiB progress, sampled heap, and restoration — PASS
 
 One owner-approved SAF import on the Galaxy S25 copied a generated **4,294,967,296-byte** fixture. Before replacement, on-device SHA-256 confirmed that the Downloads restoration source matched the selected private model byte for byte. Available space was **131,765,092,352 bytes** against **10,503,284,224 bytes** conservatively required.

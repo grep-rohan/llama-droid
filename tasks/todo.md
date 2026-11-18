@@ -488,6 +488,7 @@ Record the exact tool path/version and decoded production/test declarations sepa
   - [x] Verify the S25 returns to the idle app after owner-operated lock/unlock with the selected model unchanged. [Device evidence](../docs/verification/model-import.md#mi-21-s25-idle-lockunlock--pass); locking during an active import was not tested.
   - [x] Import a local file offline on the S25 — [owner-manual PASS](../docs/verification/model-import.md#mi-21-offline-local-file-import--owner-manual-pass), not an ADB-observed run.
   - [x] Verify S25 numeric progress and sampled heap during a committed 4 GiB copy, then restore the original private model byte for byte. [Device evidence](../docs/verification/model-import.md#mi-21-s25-4-gib-progress-sampled-heap-and-restoration--pass); no peak-heap or active-copy lifecycle claim.
+  - [x] Verify S25 rotation with the SAF picker open: same request after rotation, then Back clears the pending request and leaves the selected model unchanged. [Device evidence](../docs/verification/model-import.md#mi-21-s25-rotation-with-saf-picker-open--pass).
 
 **Description:** Exercise the actual launcher, local provider/picker and Activity lifecycle manually, including a real copied length beyond 2 GiB.
 
