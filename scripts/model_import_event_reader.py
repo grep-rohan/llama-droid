@@ -25,20 +25,20 @@ class EventReader:
         if self.command.proc.poll() is not None:
             raise Failure('event observer already exited')
 
-    def _line(self):
-        end = self.pending.find(b'\n')+1
-        if end > 16384 or (end == 0 and len(self.pending) > 16384):
+    def _batch(self):
+        # Drain complete buffered events before the next snapshot/meminfo
+        # bracket, up to the collector's chunk bound and never mid-line.
+        end = self.pending.rfind(b'\n', 0, 16384)+1
+        if not end and len(self.pending) >= 16384:
             raise Failure('event reader line limit')
-        if not end:
-            return b''
-        line = bytes(self.pending[:end])
+        batch = bytes(self.pending[:end])
         del self.pending[:end]
-        return line
+        return batch
 
     def read(self, deadline):
         self._check(deadline)
         if b'\n' in self.pending:
-            return self._line()
+            return self._batch()
         poll_end = min(deadline, self.live_until, self.clock()+.2)
         try:
             status = self.command.run(poll_end, self.pending.extend,
@@ -49,7 +49,7 @@ class EventReader:
             if str(failure) != 'transport deadline expired' or self.clock() < poll_end:
                 raise
         self._check(deadline)
-        return self._line()
+        return self._batch()
 
     def close(self, deadline):
         if self.closed:

@@ -45,12 +45,16 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual(argv[3:], ['shell','timeout -s INT 10 uiautomator events'])
         self.assertEqual(self.factory.call_args.kwargs['limit'], 4*1024*1024)
 
-    def test_fragmented_lines_are_delivered_complete_and_once(self):
-        reader = self.reader(); self.parts = [b'abc',b'def\r\nnext\n']
-        self.assertEqual(reader.read(20), b'abcdef\r\n')
-        count = self.run_count
-        self.assertEqual(reader.read(20), b'next\n')
-        self.assertEqual(self.run_count, count)
+    def test_read_batches_complete_lines_and_keeps_fragment_for_next_read(self):
+        reader = self.reader(); self.parts = [b'abc',b'def\r\nnext\ntai',b'l\n']
+        self.assertEqual(reader.read(20), b'abcdef\r\nnext\n')
+        self.assertEqual(reader.read(20), b'tail\n')
+
+    def test_batches_split_at_line_boundary_within_collector_chunk_limit(self):
+        reader = self.reader(); line = b'x'*9000+b'\n'
+        self.parts = [line + line[:6000], line[6000:]]
+        self.assertEqual(reader.read(20), line)
+        self.assertEqual(reader.read(20), line)
 
     def test_bounded_empty_poll_not_listener_readiness(self):
         reader = self.reader()
