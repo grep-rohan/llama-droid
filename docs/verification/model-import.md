@@ -1,6 +1,35 @@
 # Model Import — Verification Evidence
 
-## MI-21 numeric UI progress — screenshot observer ready on host
+## MI-21 numeric UI progress — emulator PASS
+
+One separately approved 4 GiB SAF replacement on `emulator-5554` (qemu=1)
+produced four unobstructed screenshots during the same owned partial copy.
+The displayed values, transcribed directly from the PNGs and checked against
+the screenshot hashes and candidate brackets, were:
+
+| Frame | Displayed bytes copied (of 4,294,967,296) | Percent |
+|---|---:|---:|
+| 01 | 863,240,216 | 20% |
+| 02 | 1,604,059,160 | 37% |
+| 03 | 2,434,269,208 | 56% |
+| 04 | 3,531,603,992 | 82% |
+
+The UI showed the old active fixture separately from the pending copy, with
+Replace disabled and Cancel visible but not tapped. The same candidate was
+selected at 4,294,967,296 bytes after commit; process incarnation, APK/UID,
+rotation and selection epoch were unchanged. Only the generated external source
+was removed. The new private synthetic fixture remains selected. No new heap,
+Cancel, S25, or MI-22 test; the earlier emulator heap evidence still applies
+only to its own run. This closes the emulator numeric-progress subcheck, not
+full MI-21 or physical-device acceptance.
+
+Evidence: `.cache/model-import/mi-21-emulator-visual-progress-20261118T110156Z/`:
+`visual-progress/frame-*.png`, paired bracket metadata, `visual-progress-proof.json`,
+`commit-proof.json`, `fixture-cleanup.json`, and `batch-audit.json`. The original
+capture result remains marked review-required; the separate visual review passed.
+The 54 shared host guards passed before the run. No app/build inputs changed.
+
+## MI-21 numeric UI progress — host observer preparation
 
 The journaled run below did not retain numeric accessibility events. A read-only
 emulator check of `cmd window dump-visible-window-views` found the active-size
@@ -17,10 +46,9 @@ percentage, and requires distinct, increasing readings from a single candidate
 across 2 GiB. The series does not prove commit, peak heap or S25 acceptance.
 
 **264 host tests passed**, including six new observer/validation cases; the PNG
-bounds were also checked against the archived actual frame. No new import, app
-build, install, settings change or S25 access. The latest heap samples remain
-valid. The next step is one separately approved emulator copy to exercise
-actual live screenshot capture and verify the rendered numeric series.
+bounds were also checked against the archived actual frame. That host slice made
+no new import, app build, install, settings change or S25 access. The later
+approved emulator run above verified the rendered numeric series.
 
 ## Journaled emulator copy — heap samples retained, UI progress unverified
 
