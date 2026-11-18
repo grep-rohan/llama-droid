@@ -1,5 +1,14 @@
 # Model Import — Verification Evidence
 
+## MI-21 offline local-file import — owner-manual PASS
+
+The owner reported: “offline loca-file import tested manually, passed”. This
+records the manual S25 result, not an ADB-observed run. No source identity,
+network-state trace, copied length, or post-import selection snapshot was
+supplied for this run. The earlier S25 selection baseline must not be assumed
+current. No agent device action followed the report, and no repeat is planned
+solely to automate this check. Full MI-21 remains open.
+
 ## MI-21 S25 idle lock/unlock — PASS
 
 The owner approved one normal app launch and performed the lock/unlock. On the
