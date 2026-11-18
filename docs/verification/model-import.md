@@ -1,5 +1,27 @@
 # Model Import — Verification Evidence
 
+## MI-21 numeric UI progress — screenshot observer ready on host
+
+The journaled run below did not retain numeric accessibility events. A read-only
+emulator check of `cmd window dump-visible-window-views` found the active-size
+view ID, but not its displayed byte-count text. The archived leave/return PNG,
+in contrast, visibly shows `123207704 of 4294967296 bytes (2%)`. That historical
+image includes a launcher transition and is one reading, not a qualifying series.
+
+`scripts/model_import_visual_progress.py` uses bounded `screencap` without waiting
+for UI idle. It only returns a frame when the focused app and the same owned
+partial candidate bracket capture. Review the screenshots directly; do not use
+file sizes to reconstruct displayed counts or accept obstructed frames. The
+host validator binds readings to PNG digests, checks the expected total and
+percentage, and requires distinct, increasing readings from a single candidate
+across 2 GiB. The series does not prove commit, peak heap or S25 acceptance.
+
+**264 host tests passed**, including six new observer/validation cases; the PNG
+bounds were also checked against the archived actual frame. No new import, app
+build, install, settings change or S25 access. The latest heap samples remain
+valid. The next step is one separately approved emulator copy to exercise
+actual live screenshot capture and verify the rendered numeric series.
+
 ## Journaled emulator copy — heap samples retained, UI progress unverified
 
 On 2026-11-18 the owner approved one 4 GiB replacement of the synthetic fixture
