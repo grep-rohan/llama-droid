@@ -1,5 +1,21 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 read-only preflight — PASS
+
+On 2026-11-18 the owner approved a read-only wireless ADB preflight on the
+Galaxy S25 (SM-S931B, Android 17/API 37, ARM64). The installed production APK
+matched the audited bytes. Two private-store snapshots matched; the checked
+selection record referenced the existing **1,846,240,768-byte** payload, with no
+candidate, sidecar, or pending picker. Its record hash and payload metadata
+matched the prior S25 baseline. No model-body read, app launch, installation,
+settings change, import, or other device mutation occurred. Evidence:
+`.cache/model-import/mi-21-s25-readonly-20261118T180050Z/preflight.json`.
+
+This establishes the installed app and selection baseline only. Next proposed
+check: open the app normally, have the owner lock and unlock the phone, then
+verify the same selection and idle UI. It requires separate approval and does
+not replace the selected model or exercise an active import.
+
 ## MI-21 numeric UI progress — emulator PASS
 
 One separately approved 4 GiB SAF replacement on `emulator-5554` (qemu=1)
