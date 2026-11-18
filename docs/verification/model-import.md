@@ -1,5 +1,22 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 4 GiB progress, sampled heap, and restoration — PASS
+
+One owner-approved SAF import on the Galaxy S25 copied a generated **4,294,967,296-byte** fixture. Before replacement, on-device SHA-256 confirmed that the Downloads restoration source matched the selected private model byte for byte. Available space was **131,765,092,352 bytes** against **10,503,284,224 bytes** conservatively required.
+
+| Frame | Displayed bytes copied (of 4,294,967,296) | Progress |
+|---|---:|---:|
+| 01 | 439,353,368 | 10% |
+| 02 | 1,440,219,160 | 33% |
+| 03 | 2,269,380,632 | 52% |
+| 04 | 3,435,921,432 | 79% |
+
+The assistant visually reviewed the screenshots and validated the labels against hashes and partial-copy brackets for the same candidate. Four valid memory brackets captured **48,974–49,178 KiB** combined Java/native heap and **90,245–92,052 KiB** total PSS. Two brackets were entirely above 2 GiB of copied data. These are samples, not peak figures or model RAM-fit evidence.
+
+The same candidate committed at 4 GiB. The original **1,846,240,768-byte** model was restored through SAF and the restored private copy matched the original SHA-256. The Downloads model and projector metadata matched the baseline, and only the generated fixture source was deleted. Final inventory: one selection, one payload, no candidate or pending picker; audited APK/UID preserved. No Cancel retest, active-copy lock/rotation, settings change, inference, or MI-22 action. **Full MI-21 remains open.**
+
+Evidence: `.cache/model-import/mi-21-s25-large-evidence-20261118T184628Z/` (`verified-result.json`, paired screenshots and brackets, `fixture-outcome.json`, `completed.json`, and `production-final.json`). All 264 host tests passed before the run. No app or build changes.
+
 ## MI-21 offline local-file import — owner-manual PASS
 
 The owner reported: “offline loca-file import tested manually, passed”. This
