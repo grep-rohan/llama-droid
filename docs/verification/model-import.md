@@ -9,6 +9,15 @@ supplied for this run. The earlier S25 selection baseline must not be assumed
 current. No agent device action followed the report, and no repeat is planned
 solely to automate this check. Full MI-21 remains open.
 
+After reconnection, a separate read-only S25 check verified stable current
+selection metadata and the same audited APK/UID. The current selection has the
+same display name, byte count (**1,846,240,768**) and store epoch as the earlier
+baseline, but its record and private payload metadata differ. There were no
+candidates or pending picker. This does not prove that the model body or source
+is identical, or verify the earlier network state. Use the new snapshot rather
+than the historical baseline for future S25 work. No launch or device writes.
+Evidence: `.cache/model-import/mi-21-s25-post-manual-baseline-20261118T184148Z/`.
+
 ## MI-21 S25 idle lock/unlock — PASS
 
 The owner approved one normal app launch and performed the lock/unlock. On the
