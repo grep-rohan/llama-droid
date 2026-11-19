@@ -1,5 +1,25 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 lock/unlock during an active copy — PASS
+
+In one approved 4 GiB SAF test, Android reported a visible, non-occluded lock
+screen with input restricted. The same partial candidate in the same app process
+grew from **2,581,856,280** to **2,780,561,432 bytes** across that observation.
+After the owner unlocked the phone, the app was idle with that candidate
+committed at **4,294,967,296 bytes**. This is one observed outcome, not a guarantee
+that copying always continues while locked.
+
+The original Downloads model was restored through SAF. Its private copy matched
+the pre-test SHA-256; the Downloads model and projector metadata were unchanged.
+Only the generated external fixture was deleted. The final store had one
+selection and one payload, no candidate or pending picker. No automated lock
+input, settings change, process stop, or MI-22 test. Full MI-21 remains open.
+
+Evidence: `.cache/model-import/mi-21-s25-active-lock-20261119T113818Z/`
+(`copy/locked-partial-proof.json`, `fixture-outcome.json`, `result.json`,
+`production-final.json`). All 264 host tests passed before the run. No app or
+build changes.
+
 ## MI-21 S25 active-copy rotation and source-independent restart — PASS
 
 In one approved 4 GiB SAF test, the owner rotated the S25 while it was copying.
