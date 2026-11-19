@@ -1,5 +1,30 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 active-copy rotation and source-independent restart — PASS
+
+In one approved 4 GiB SAF test, the owner rotated the S25 while it was copying.
+A new landscape Activity appeared in the same process, with the same partial
+candidate growing from **130,285,592** to **1,342,701,592** bytes. That candidate
+committed at **4,294,967,296 bytes**. The first picker route had been dismissed
+without starting a copy; the same generated fixture was used on the verified
+fresh route. Only one import of the fixture ran.
+
+After commit, only the generated external source was removed. A target-only
+idle stop and normal relaunch produced a new app process with the same UID. The
+selection record, payload metadata and full private-copy SHA-256 matched across
+the restart; the app returned to idle with the saved fixture selected and the
+source still absent. This verifies a readable saved copy after source removal,
+not URI revocation, inference, or interruption during an active copy.
+
+The original Downloads model was then re-imported via SAF, and its private copy
+matched the original SHA-256. The Downloads model and projector were not changed.
+Final inventory: one real-model selection and payload, no candidate or pending
+picker. No Settings change, Cancel retest, or MI-22 run. Full MI-21 remains open.
+
+Evidence: `.cache/model-import/mi-21-s25-rotation-restart-20261119T104748Z/`
+(`copy-rearmed/rotation-proof.json`, `fixture-outcome.json`,
+`source-independence.json`, `completed.json`, `production-final.json`).
+
 ## MI-21 S25 rotation with SAF picker open — PASS
 
 The owner rotated the S25 from portrait to landscape while the system file
