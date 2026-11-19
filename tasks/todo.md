@@ -492,7 +492,8 @@ Record the exact tool path/version and decoded production/test declarations sepa
   - [x] Verify S25 Activity recreation during an active copy and the saved private copy after removing its test source and restarting the app. The original model was restored by SHA-256. [Device evidence](../docs/verification/model-import.md#mi-21-s25-active-copy-rotation-and-source-independent-restart--pass).
   - [x] Verify S25 lock/unlock during an active test copy. The same partial candidate was observed across keyguard and committed at 4 GiB after the owner locked and unlocked the phone. The original model was restored by SHA-256. [Device evidence](../docs/verification/model-import.md#mi-21-s25-lockunlock-during-an-active-copy--pass); no background-copy guarantee.
   - [x] Verify S25 foreground leave/return during an active copy. The same partial candidate was observed in the app, on Home, and back in the app before it committed at 4 GiB. The original model was restored by SHA-256. [Device evidence](../docs/verification/model-import.md#mi-21-s25-active-copy-home-and-return--pass).
-  - [ ] Verify S25 interruption/relaunch during an active copy. The restart after source removal was idle; the emulator cases are supplemental. Any app stop on the S25 requires separate approval.
+  - [x] Previous import still selected after reopening the S25 app ([owner-manual observation](../docs/verification/model-import.md#mi-21-s25-selection-after-reopening--owner-manual-observation)).
+  - [ ] Verify S25 interruption/relaunch during an active copy. The owner saw the previous import retained after reopening; stop method, copy timing, and partial-file cleanup were not reported. The restart after source removal was idle; the emulator cases are supplemental. Any agent-run app stop on the S25 requires separate approval.
 
 **Description:** Exercise the actual launcher, local provider/picker and Activity lifecycle manually, including a real copied length beyond 2 GiB.
 
