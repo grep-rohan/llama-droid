@@ -2,10 +2,11 @@
 
 ## MI-21 S25 selection after reopening — owner-manual observation
 
-The owner reported: “i tested this manually, after reopening the app the
-previous import is retained”. This records the visible selection outcome only.
-The report does not specify how the app was closed or confirm process death,
-that a new copy was still partial at interruption, or cleanup of a partial file.
+The owner reported that the previous import was still selected after reopening
+the app, and clarified that they closed it from Android Recents. This verifies
+the visible selection after swiping the app away, not a controlled stop. Recents
+dismissal alone does not establish process death, that a copy was still partial,
+or that a partial file was cleaned up.
 No agent device action or post-test inventory was performed for this report.
 Controlled interruption/relaunch evidence and MI-22 remain separate.
 
