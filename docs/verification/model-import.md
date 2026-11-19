@@ -1,5 +1,32 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 active-copy Home and return — PASS
+
+One separately approved 4 GiB synthetic SAF import on the S25 was observed with
+the revised foreground observer. The test sent one Home action after verifying
+the app foreground, then one normal launcher request after verifying Home. No
+owner navigation or process stop was needed. All three focus observations were
+bracketed by the same partial candidate in the same process:
+
+| Focus | Candidate bytes before | Candidate bytes after |
+|---|---:|---:|
+| App | 80,216,088 | 238,813,208 |
+| Home | 595,329,048 | 792,723,480 |
+| App return | 1,107,034,136 | 1,317,273,624 |
+
+The same candidate committed at 4 GiB. The original 1,846,240,768-byte model
+was restored through SAF with the pre-test SHA-256, and only the generated
+external source was removed. Final inventory: one selection and one payload,
+no candidate or pending picker; the audited APK/UID and owner Downloads file
+metadata were preserved. No settings change, Cancel retest, active interruption,
+or MI-22 run. This closes the physical Home/return subcheck only.
+
+Evidence: `.cache/model-import/mi-21-s25-active-home-scoped-20261119T174429Z/`
+(`copy/foreground-*.json`, `copy/home-observation.json`, `result.json`,
+`active-final.json`, `production-final.json`). The earlier incomplete run is
+unchanged. Five focused observer host tests passed before this run; no app or
+build inputs changed.
+
 ## MI-21 revised Home/return observer — emulator PASS
 
 The revised observer reads the display-specific window dump instead of the
