@@ -1,5 +1,24 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 active-copy interruption and relaunch — PASS
+
+In one separately approved test, only llama.droid was force-stopped after its
+owned 4 GiB fixture copy was observed at **338,427,928 bytes**. With the app
+process absent, the same candidate was still partial at **441,974,808 bytes**.
+One normal relaunch produced a new process with the same app UID. The app
+returned to idle with the original **1,846,240,768-byte LFM3-Omni model** selected
+and had removed the partial copy. The selection record, payload metadata and
+private model SHA-256 matched the pre-test baseline. No restoration import was
+needed, since the test copy never committed. After the owner unlocked the phone,
+only the generated external test file was removed; Downloads originals were
+untouched. Final store: one selection and one payload, no pending picker or
+candidate. The host suite passed 269 tests before the batch.
+
+Evidence: `.cache/model-import/mi-21-s25-active-interrupt-20261119T183718Z/`
+(`copy/stop-intent.json`, `copy/stopped-store-proof.json`,
+`copy/recovery-proof.json`, `production-final.json`, and `result.json`). This
+passes one MI-21 interruption check, not the MI-22 matrix or full MI-21.
+
 ## MI-21 S25 selection after reopening — owner-manual observation
 
 The owner reported that the previous import was still selected after reopening
