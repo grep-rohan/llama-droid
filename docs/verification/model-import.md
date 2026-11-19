@@ -1,5 +1,32 @@
 # Model Import — Verification Evidence
 
+## MI-21 revised Home/return observer — emulator PASS
+
+The revised observer reads the display-specific window dump instead of the
+broader window dump. It records each verified foreground phase immediately,
+and retries a transient focus-read error only with a fresh candidate bracket.
+It does not send navigation input; the emulator rehearsal supplies Home and
+normal launcher-return actions separately.
+
+On `emulator-5554` (qemu=1), one synthetic SAF copy produced the following
+same-process, same-candidate brackets:
+
+| Focus | Candidate bytes before | Candidate bytes after |
+|---|---:|---:|
+| App | 69,677,056 | 88,756,224 |
+| Home | 111,411,224 | 135,004,184 |
+| App return | 157,011,968 | 177,995,800 |
+
+The candidate committed at 4 GiB. The initial postflight hierarchy read failed;
+a separate same-case check verified commit and idle UI and removed only the
+generated external source. The selected private synthetic copy remains. The
+original run result is unchanged. No additional import or S25 contact.
+
+Evidence: `.cache/model-import/mi-21-emulator-home-observer-20261119T162142Z/`
+(`home-observer/*-bracket.json`, `result.json`, `reconciled-result.json`).
+269 Python tests and 15 cached shared leave guards passed. This rehearsal does
+not close the physical-device Home/return or interruption/relaunch checks.
+
 ## MI-21 S25 Home during copying verified; active return unverified
 
 In one approved 4 GiB test, the same partial candidate advanced from
