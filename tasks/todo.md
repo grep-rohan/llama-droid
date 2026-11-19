@@ -490,6 +490,8 @@ Record the exact tool path/version and decoded production/test declarations sepa
   - [x] Verify S25 numeric progress and sampled heap during a committed 4 GiB copy, then restore the original private model byte for byte. [Device evidence](../docs/verification/model-import.md#mi-21-s25-4-gib-progress-sampled-heap-and-restoration--pass); no peak-heap or active-copy lifecycle claim.
   - [x] Verify S25 rotation with the SAF picker open: same request after rotation, then Back clears the pending request and leaves the selected model unchanged. [Device evidence](../docs/verification/model-import.md#mi-21-s25-rotation-with-saf-picker-open--pass).
   - [x] Verify S25 Activity recreation during an active copy and the saved private copy after removing its test source and restarting the app. The original model was restored by SHA-256. [Device evidence](../docs/verification/model-import.md#mi-21-s25-active-copy-rotation-and-source-independent-restart--pass).
+  - [ ] Verify S25 lock/unlock during an active test copy. Observe a partial candidate at lock and verify the outcome after unlock: one complete committed copy or the original selection intact with no partial selection. There is no background-copy guarantee. A new test import and any restoration require approval; the prior idle lock and active rotation checks do not cover this.
+  - [ ] Verify S25 foreground leave/return during an active copy and interruption/relaunch. The restart after source removal was idle; the emulator cases are supplemental.
 
 **Description:** Exercise the actual launcher, local provider/picker and Activity lifecycle manually, including a real copied length beyond 2 GiB.
 
