@@ -1,5 +1,25 @@
 # Model Import — Verification Evidence
 
+## MI-21 S25 Home during copying verified; active return unverified
+
+In one approved 4 GiB test, the same partial candidate advanced from
+**1,047,003,160** to **1,344,008,192 bytes** around the observation of Home in the
+foreground. The observer did not verify a return to the app before the copy
+finished. The same candidate later committed at **4,294,967,296 bytes**; the
+full active Home-and-return check remains incomplete.
+
+Restoration initially timed out before opening the picker. Read-only diagnostics
+showed that `dumpsys activity top` could not supply the live app hierarchy, while
+the component-scoped dump passed the existing guard. With that scoped read, the
+already approved restoration completed. The original private model matched its
+pre-test SHA-256, the Downloads model and projector metadata were unchanged,
+and only the generated external source was removed. No second test import.
+
+Evidence: `.cache/model-import/mi-21-s25-active-home-20261119T160008Z/`
+(`copy/foreground-2.json`, `copy/home-observation.json`, `fixture-outcome.json`,
+`production-final.json`, `result.json`). All 264 host tests passed before the
+run. No app or build changes.
+
 ## MI-21 S25 lock/unlock during an active copy — PASS
 
 In one approved 4 GiB SAF test, Android reported a visible, non-occluded lock
