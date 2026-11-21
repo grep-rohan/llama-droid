@@ -1,5 +1,49 @@
 # Model Import — Verification Evidence
 
+## MI-21 emulator isolated-user edge cases — PASS within observed scope
+
+On Android 17/API 37 (`emulator-5554`, qemu=1), an ephemeral secondary user ran
+production APK `76284abd…` with a new empty private store. The test did not
+clear or replace the emulator owner's selected 4 GiB payload. No S25 action.
+
+| Check | Evidence |
+|---|---|
+| Launcher ignores external inputs | An explicit cold MAIN/LAUNCHER start carried a generated content URI, file-path/URI extras, arguments and an import flag. The app remained on the empty Ready screen; selection hash and store inventory matched the baseline. |
+| Rotation before requesting the picker | The idle app rotated to landscape before the Import action. The recreated window showed the same empty Ready state. Once the picker was enabled, a deliberate tap opened that picker. This does not time a rotation inside the reservation-to-launch interval. |
+| Picker unavailable and retry | Disabled DocumentsUI for the temporary user only and verified no `ACTION_OPEN_DOCUMENT` resolver there; the owner user's resolver remained available. The real Import action displayed the missing-picker toast, returned to Ready and restored the empty selection hash with no candidate. Restored the test user's default package state and verified a real picker opened. Component-only disabling was rejected before input; the package-scoped test succeeded. |
+| First real SAF import | Selected the generated local Downloads fixture through Google DocumentsUI (`com.google.android.documentsui`, `PickActivity`). It committed **1,610,612,760 bytes**, with one selection and payload and matching full source/private SHA-256. The first run's active observer looked for the finalized filename rather than the candidate; no two-Activity claim for that run. |
+| Two Activities during replacement | In a separately observed replacement inside the disposable store, the same process held two MainActivity instances in separate tasks. The only observed candidate (inode 492258) grew **53,436,416 → 110,850,048 → 189,005,848 bytes**. The second Activity displayed 3% with Replace disabled. That inode committed at full length; the old payload was removed. Both Activities displayed the selected model without stale progress after commit. |
+| Source removal | Removed only the generated Downloads source. After a cold relaunch the same record and private payload SHA-256, inode and length were verified, with no pending picker or candidate. No explicit URI grant revocation test. |
+
+The emulator returned to its owner user and prior rotation settings; the ephemeral
+user disappeared. The owner selection SHA-256, payload stat, APK SHA-256, and
+user inventory matched preflight. Evidence:
+`.cache/model-import/mi-21-emulator-isolated-user-20261121T085409Z/`
+(`extras-visible-ui.xml`, `picker-missing-toast.png`, `first-private-hashes.txt`,
+`replacement-copy-two-activities.txt`, `second-activity-active.png`,
+`after-removal-hashes.txt`, `owner-before.txt`, `owner-after.txt`).
+
+A separate host regression (`ec6978c`) detaches an observer while the reservation
+is pending and proves the replacement alone claims it once, then dismissal
+clears the nonce. This is deterministic controller coverage, not observed
+Android rotation during reservation. 26 focused / 243 total JVM tests and
+269 Python tests passed; both APKs built with identical hashes and lint passed
+with two existing warnings.
+
+**S25 acceptance review:** The physical picker was verified as DocumentsUI and
+used a local Downloads document; the underlying provider authority was not
+captured. The completed 4 GiB copy has headroom and sampled heap evidence and
+survived removal of its generated source in a separate test. After the last
+S25 test, one 1,846,240,768-byte LFM3-Omni payload and one selection remained,
+with no pending picker, candidate or cleanup debt observed. Sampled heap is
+not peak heap or inference RAM-fit. MI-20 isolated integration covers unknown
+size (not a real-picker unknown-size source) and simulated dispatch failures.
+Remaining physical acceptance: ignored external inputs, pre-launch recreation,
+multiple Activities and real-picker first import from an isolated empty store.
+Real missing-picker behavior is emulator-only; a physical test would require
+safe isolation, not disabling the owner's picker. No S25 retest of completed
+cases, MI-22 approval, inference, WebUI or full GGUF-integrity claim.
+
 ## MI-21 S25 active-copy interruption and relaunch — PASS
 
 In one separately approved test, only llama.droid was force-stopped after its
