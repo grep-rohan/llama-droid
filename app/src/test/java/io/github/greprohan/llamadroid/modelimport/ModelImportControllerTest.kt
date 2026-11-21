@@ -387,6 +387,37 @@ class ModelImportControllerTest {
         }
     }
 
+    @Test fun replacementObserverClaimsOnceWhenOldObserverDetachesBeforeReservationCompletes() {
+        Fixture().use { f ->
+            val controller = f.controller
+            var oldLaunches = 0
+            val detachOld = controller.observe { state ->
+                if (!state.busy && state.picker.phase == PickerCoordinator.Phase.RESERVED) oldLaunches++
+            }
+            assertTrue(controller.beginPicker())
+            detachOld()
+            var launched: PickerToken? = null
+            val detachNew = controller.observe { state ->
+                if (!state.busy && state.picker.phase == PickerCoordinator.Phase.RESERVED) {
+                    assertNull(launched)
+                    launched = checkNotNull(controller.claimLaunch())
+                    assertTrue(controller.markLaunched(checkNotNull(launched)))
+                }
+            }
+            f.main.deliver()
+            assertNull(launched)
+            f.runWork(); f.main.deliver(); f.main.deliver()
+            val token = checkNotNull(launched)
+            assertEquals(0, oldLaunches)
+            assertEquals(token.nonce, controller.snapshot().store.selection!!.pendingPickerNonce)
+            assertEquals(PickerCoordinator.Phase.AWAITING_RESULT, controller.snapshot().picker.phase)
+            assertNull(controller.claimLaunch())
+            assertTrue(controller.dismissPicker(token)); f.runWork(); f.main.deliver()
+            assertNull(controller.snapshot().store.selection!!.pendingPickerNonce)
+            detachNew()
+        }
+    }
+
     @Test fun passiveReattachmentCannotReclaimALaunchOrRelaunchAnAwaitingPicker() {
         Fixture().use { f ->
             f.controller.beginPicker(); f.runWork()
