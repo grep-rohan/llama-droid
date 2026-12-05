@@ -3284,3 +3284,89 @@ passes: heap growth that never crosses 2 GiB still cannot pass. This retroactive
 2026-12-04 run: its 11 valid heap rows would have satisfied the success condition at iteration 9
 (2,640,576,536 > 2^31) instead of blocking on zero progress rows. No device run was performed or
 is claimed by this change; it is a host harness-contract change only.
+
+## MI-21 emulator live-positive — boundary fix, parent reconciliation, run #3 heap-only PASS — 2026-12-05
+
+Continuation after the collector alignment above. Emulator-5554 only (qemu=1, Android 17/API 37,
+x86_64/ARM64 translation); one fresh synthetic 4 GiB SAF replacement per owner approval
+(`approval.json`: `owner_reply: yes`, `one_SYNTHETIC_4GiB_SAF_replacement`, no settings/force-stop/
+S25/Cancel). No S25 contact; `full_MI21_passed` stays false throughout.
+
+**Run #2 (case `mi-21-emulator-live-positive-20261205T124148Z`) — BLOCKED at the runner's
+re-scoped contract.** One `--run` (consumed): 3 heap rows, 0 progress rows, candidate inode
+1024230, PID 3577/UID 10234; before→after 1,074,528,280→1,336,352,768 / 1,516,175,360→
+1,775,501,336 / 2,059,141,144→2,360,082,456 bytes; Java heap 28,849–28,961 KiB, total PSS
+55,538–55,893 KiB, `sampled_not_peak_heap: true`. **No heap row starts above 2 GiB** (largest
+`candidate_bytes_before` 2,059,141,144 < 2^31 = 2,147,483,648), so the runner's contract check
+raised `no memory interval starting above 2 GiB`; `live_series_proven: false`, status BLOCKED. The
+copy still completed safely: same candidate promoted (`same_candidate_promotion_proven: true`,
+`commit-proof.json` COMMITTED_COPY_METADATA_VERIFIED, inode 1024230 at 4,294,967,296 bytes, epoch
+1c99577a… unchanged), new owned fixture (nonce 48d42790…) verified, external source removed,
+observer teardown exit 124.
+
+**Boundary fix — commit `d3dcaf5` (host-only, pushed).** The collector success condition at that
+time (`heaps[0].candidate_bytes_before < 2**31 < heaps[-1].candidate_bytes_after`) accepted exactly
+the series shape the runner rejects: a growing series whose last bracket crosses 2 GiB without any
+bracket starting above it. The re-scoped contract requires a heap sample taken while the copy is
+already above 2 GiB. Success is now `len(heaps) >= 3` AND `any(h['candidate_bytes_before'] > 2**31)`
+AND — when progress rows exist — `progress[-1]['bytes'] <= heaps[-1]['candidate_bytes_after']`.
+TDD: regression test `test_series_without_a_bracket_starting_above_two_gib_cannot_pass` added first
+(RED confirmed pre-fix); **183/183** focused model-import tests pass. The consumed pointer was
+backed up (`.backup20261205T125434Z`) and removed before the next case was created.
+
+**Parent reconciliation — first `--create` blocked (stale parent), resolved host-side.** The fresh
+case `mi-21-emulator-live-positive-20261205T130408Z` initially failed `--create` with
+`reconciled parent fixture selection is stale`: parent
+`mi-21-live-positive-parent-20261205T000000Z` still held the pre-run-#2 selected payload (inode
+1024471, the 2026-12-04 final), while the device store held run #2's verified promoted final
+(inode 1024230). Read-only device verification showed the store had not drifted beyond the consumed
+run: exact snapshot equality with the 124148Z `production-final.json`, device payload prefix
+matching the 124148Z fixture nonce `48d42790…`, installed APK identity unchanged (sha256 c88f862e…,
+79,332,943 bytes, UID 10234), rotation/identity finals unchanged. The parent was then reconciled
+(gitignored `.cache` only, no repo content): adopted the 124148Z `active-final.json`,
+`production-final.json` and `fixture-ready.json`; regenerated `owner-before.json` from the current
+tree (41 paths). Superseded parent files retained as `*.pre-reconcile20261205T130500Z`. `--create`
+then passed and the case reached READY.
+
+**Run #3 — PASS, heap-only live series (first emulator live-positive PASS after the re-scope).**
+One `--run` (consumed; do NOT rerun), exit 0. Fresh synthetic fixture: nonce
+`f33c38b2267e4615a9a927681b47ce9a`, 4,294,967,296 bytes, header-only, not an inference model;
+scoped prefix `c9a49512…` matched the first partial candidate (inode 1024354 at 396,886,040 bytes,
+PID 3577/UID 10234/start 25730). **4 heap rows, 0 progress rows** (the event channel is
+platform-unavailable for programmatic non-focusable text per the repro above; heap-only is
+sufficient under re-scope (c)):
+
+| # | candidate bytes before → after | Java heap (KiB) | total PSS (KiB) |
+|---|---|---|---|
+| 1 | 899,153,944 → 1,211,940,864 | 29,361 | 55,889 |
+| 2 | 1,465,647,128 → 1,757,515,776 | 29,393 | 56,160 |
+| 3 | 2,021,130,264 → 2,308,440,088 | 29,385 | 56,208 |
+| 4 | **2,573,598,720** → 2,954,362,904 | 29,449 | 56,149 |
+
+Row 4 starts above 2 GiB (2,573,598,720 > 2^31), satisfying the fixed contract; Java heap stays
+~28.7 MiB (29,361–29,449 KiB), far below the 256 MiB observation guard; `sampled_not_peak_heap:
+true` (sampled, not peak). Terminal `OBSERVED_PARTIAL_COPY_ONLY` — the by-design success terminal
+under re-scope (c) (a healthy in-flight partial copy was observed; not the earlier `INCOMPLETE …
+candidate_not_partial` blocking shape). `result.json`: status PASS, `live_series_proven: true`,
+`same_candidate_promotion_proven: true`, `new_owned_selected_fixture_verified: true`,
+`external_source_removed: true`, observer_exit 124, no observation/postflight/cleanup errors,
+`S25_contacted: false`, `full_MI21_passed: false`. Commit-proof COMMITTED_COPY_METADATA_VERIFIED:
+same candidate inode 1024354 promoted to the 4,294,967,296-byte selected payload, epoch 1c99577a…
+unchanged, `pending: false`, one payload/no store debt; `body_integrity_proven` /
+`inflight_progress_or_heap_proven` remain false by design (`read_committed` proves metadata only;
+full body hashing is out of scope). Post-run UI resolved to idle `IMPORTED` phase, target focused,
+rotation 0, no keyguard indicators.
+
+**Post-run state (verified).** Active payload inode 1024354 equals the case `active-final.json`;
+store matches `production-final.json`; `/sdcard/Download` empty (owned external fixture removed,
+owner sources untouched); app idle at phase IMPORTED. The new private synthetic 4 GiB copy remains
+selected; APK/UID/rotation unchanged.
+
+**Scope limits.** This is emulator-only evidence under the re-scoped (c) contract: heap/stat
+channel on qemu=1; no screenshot-channel capture in this run (the 2026-11-18 visual PASS stands
+separately); no peak-heap claim; no body-integrity claim; no committed-import content proof.
+`full_MI21_passed` remains **false** — physical-S25 scope, the MI-22 interruption matrix and the
+MI-23 closure review are unchanged and separately gated. Evidence: gitignored
+`.cache/model-import/mi-21-emulator-live-positive-20261205T130408Z/` (run #2: `…124148Z/`); pointer
+`.cache/model-import/mi-21-emulator-live-positive-current-path.txt` now references the consumed
+run #3 case (do NOT rerun).
