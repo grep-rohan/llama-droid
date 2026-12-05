@@ -33,6 +33,23 @@ _EVENT = re.compile(
 )
 
 
+_REJECT_MAX_ENTRIES = 32
+_EVENT_TYPE_LABEL = re.compile(rb'EventType: ([A-Za-z0-9_]{1,64})')
+_TARGET_EVENT_TYPE = b'T Y P E'.replace(b' ', b'') + b'_VIEW_TEXT_CHANGED'
+_CLASS_TEXT_VIEW = re.compile(rb'\[ ClassName: android\.widget\.TextView;')
+_TEXT_PAYLOAD = re.compile(rb'Text: \[[0-9]{1,19} of [0-9]{1,19} bytes \([0-9]{1,3}%\)\]')
+_CONTENT_DESCRIPTION_NULL = re.compile(rb'; ContentDescription: null;')
+_RECORD_COUNT_ZERO = re.compile(rb'\];[ 	]*(?:recordCount|RecordCount):[ 	]*0$')
+
+
+def _bounded_event_type(line):
+    label = _EVENT_TYPE_LABEL.search(line)
+    if label is None:
+        return None
+    return label.group(1).decode('ascii')
+
+
+
 
 def event_schema(line):
     """Return only allowlisted field names and structural separator metadata."""
@@ -66,6 +83,12 @@ def event_schema(line):
 
 
 class ProgressEvents:
+    """Bounded, redacting parser. Rejects are recorded as fixed bounded labels.
+
+    No raw line text, foreign event values (package names, classes, text payloads,
+    BeforeText) or source names are retained; only allowlisted structural labels.
+    """
+
     def __init__(self, total, *, not_before_uptime_ms=0):
         if type(total) is not int or not 24 <= total < 2**63:
             raise Failure('positive signed-Long model size required')
@@ -75,6 +98,9 @@ class ProgressEvents:
         self.total = total
         self.samples = []
         self.listener_event_seen = False
+        self.rejects = []
+        self.reject_total = 0
+        self.non_event_line_count = 0
         self._pending = bytearray()
         self._received = 0
         self._last_tick = -1
@@ -94,20 +120,77 @@ class ProgressEvents:
                 self._pending.clear()
                 self._line(line)
 
+    def reject_summary(self):
+        """Bounded reject record; fixed labels only, never raw event values."""
+        return dict(reject_total=self.reject_total,
+                    non_event_line_count=self.non_event_line_count,
+                    rejects=[dict(entry) for entry in self.rejects])
+
+    def _record_reject(self, reason, event_type=None):
+        self.reject_total += 1
+        if len(self.rejects) < _REJECT_MAX_ENTRIES:
+            entry = dict(reason=reason)
+            if event_type is not None:
+                entry['event_type'] = event_type
+            self.rejects.append(entry)
+
+    def _classify(self, line):
+        if not _ACCESSIBILITY_EVENT.fullmatch(line):
+            self._record_reject('event_shape_mismatch', _bounded_event_type(line))
+            return
+        header = line.partition(b' [ ClassName:')[0]
+        type_only = re.search(rb'EventType: ([A-Za-z0-9_]+);', header)
+        if type_only is None or type_only.group(1) != _TARGET_EVENT_TYPE:
+            self._record_reject('wrong_event_type', _bounded_event_type(line))
+            return
+        if b'PackageName: io.github.greprohan.llamadroid;' not in header:
+            self._record_reject('wrong_package', _bounded_event_type(line))
+            return
+        if _CLASS_TEXT_VIEW.search(line) is None:
+            self._record_reject('wrong_class', _bounded_event_type(line))
+            return
+        if _TEXT_PAYLOAD.search(line) is None:
+            self._record_reject('text_payload_mismatch', _bounded_event_type(line))
+            return
+        if _CONTENT_DESCRIPTION_NULL.search(line) is None:
+            self._record_reject('content_description_mismatch', _bounded_event_type(line))
+            return
+        if _RECORD_COUNT_ZERO.search(line) is None:
+            self._record_reject('record_count_mismatch', _bounded_event_type(line))
+            return
+        self._record_reject('event_shape_mismatch', _bounded_event_type(line))
+
     def _line(self, line):
         if _ACCESSIBILITY_EVENT.fullmatch(line):
             self.listener_event_seen = True
         match = _EVENT.fullmatch(line)
         if match is None:
+            if b'EventType:' not in line:
+                self.non_event_line_count += 1
+                return
+            self._classify(line)
             return
         tick, copied, total, percent = map(int, match.groups())
-        if (tick <= self._cutoff or tick >= 2**63 or total != self.total or copied > total or
-                percent != copied*100//total):
+        if tick <= self._cutoff:
+            self._record_reject('before_cutoff')
+            return
+        if tick >= 2**63:
+            self._record_reject('tick_out_of_range')
+            return
+        if total != self.total:
+            self._record_reject('total_mismatch')
+            return
+        if copied > total:
+            self._record_reject('copied_over_total')
+            return
+        if percent != copied*100//total:
+            self._record_reject('percent_mismatch')
             return
         if tick < self._last_tick or (self.samples and copied < self.samples[-1]['bytes']):
             raise Failure('progress event sequence changed or reordered')
         self._last_tick = tick
         if self.samples and copied == self.samples[-1]['bytes']:
+            self._record_reject('duplicate_sample')
             return
         if len(self.samples) >= 512:
             raise Failure('progress sample limit')
@@ -116,3 +199,7 @@ class ProgressEvents:
     def finish(self):
         if self._pending:
             raise Failure('truncated event line; observation incomplete')
+
+
+if __name__ == '__main__':
+    pass

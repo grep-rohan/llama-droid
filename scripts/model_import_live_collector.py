@@ -22,6 +22,7 @@ class LiveCollector:
                 or not 0 < deadline-now <= 90 or not callable(read_events) or not callable(close_events)):
             raise Failure('bounded collector callbacks/deadline required')
         self._events = ProgressEvents(total)
+        self._arm_rejects = None
         self._armed = self._arm_attempted = self._used = False
         self.read_events = read_events
         self.close_events = close_events
@@ -132,7 +133,9 @@ class LiveCollector:
                 raise Failure('copy baseline, event cutoff and bounded callbacks required')
             expected = copy.deepcopy(expected)
             # Discard arm-phase numeric feedback. The same live reader is retained;
-            # no past probe/parser readiness is accepted as an arm capability.
+            # no past probe/parser readiness is accepted as an arm capability. Arm-phase
+            # rejects are retained as bounded fixed labels for the evidence row.
+            self._arm_rejects = self._events.reject_summary()
             self._events = ProgressEvents(self.total, not_before_uptime_ms=start_event_uptime_ms)
             heaps = []
             for _ in range(32):
@@ -188,6 +191,9 @@ class LiveCollector:
                 self.close()
                 observer_closed = True
             finally:
+                reject = self._reject_row()
+                if reject is not None:
+                    emit(reject)
                 if observer_closed and result is not None:
                     emit(dict(kind='terminal', status=result['status'], observer_closed=True))
                 else:
@@ -198,3 +204,15 @@ class LiveCollector:
                     if type(size) is int and 0 <= size < 2**63:
                         terminal['candidate_bytes'] = size
                     emit(terminal)
+
+    def _reject_row(self):
+        """Bounded arm/collection reject record; fixed labels only, never raw text."""
+        arm = self._arm_rejects or dict(reject_total=0, non_event_line_count=0, rejects=[])
+        collection = self._events.reject_summary()
+        reject_total = arm['reject_total'] + collection['reject_total']
+        non_event_line_count = arm['non_event_line_count'] + collection['non_event_line_count']
+        if reject_total == 0 and non_event_line_count == 0:
+            return None
+        return dict(kind='reject', reject_total=reject_total,
+                    non_event_line_count=non_event_line_count,
+                    rejects=(arm['rejects'] + collection['rejects'])[:32])

@@ -114,7 +114,7 @@ class CollectorTest(unittest.TestCase):
         rows = []
         with self.assertRaises(Failure):
             self.collect_with_evidence(lambda row: rows.append((row, self.calls[-1])))
-        self.assertEqual([row['kind'] for row, _ in rows], ['progress', 'heap', 'progress', 'terminal'])
+        self.assertEqual([row['kind'] for row, _ in rows], ['progress', 'heap', 'progress', 'reject', 'terminal'])
         self.assertEqual([when for _, when in rows[:3]], ['read', 'snapshot', 'read'])
         self.assertEqual(rows[-1][0], dict(kind='terminal', status='INCOMPLETE', stage='after_meminfo',
                                          reason='candidate_not_partial', candidate_bytes=2**32,
@@ -133,7 +133,7 @@ class CollectorTest(unittest.TestCase):
                 self.collector.collect_to_file(path, self.snapshot, memory, self.expected, start_event_uptime_ms=2000)
             saved = path.read_bytes()
             self.assertEqual([json.loads(line)['kind'] for line in saved.splitlines()],
-                             ['progress', 'heap', 'progress', 'terminal'])
+                             ['progress', 'heap', 'progress', 'reject', 'terminal'])
             other = LiveCollector(self.read, self.close, 2**32, 20, clock=lambda: self.now)
             with self.assertRaisesRegex(Failure, 'evidence file already exists'):
                 other.collect_to_file(path, self.snapshot, self.memory, self.expected, start_event_uptime_ms=2000)
@@ -144,7 +144,7 @@ class CollectorTest(unittest.TestCase):
         self.collector.arm(); self.frames[0] = None
         rows = []
         with self.assertRaises(Failure): self.collect_with_evidence(rows.append)
-        self.assertEqual([row['kind'] for row in rows], ['progress', 'terminal'])
+        self.assertEqual([row['kind'] for row in rows], ['progress', 'reject', 'terminal'])
         self.assertEqual(rows[-1]['stage'], 'before_meminfo')
         self.assertEqual(rows[-1]['reason'], 'candidate_missing')
         self.assertNotIn('candidate_bytes', rows[-1])
@@ -154,7 +154,7 @@ class CollectorTest(unittest.TestCase):
         self.collector.arm(); self.chunks[0] += event(99, 2002)
         rows = []
         with self.assertRaises(Failure): self.collect_with_evidence(rows.append)
-        self.assertEqual([row['kind'] for row in rows], ['progress', 'terminal'])
+        self.assertEqual([row['kind'] for row in rows], ['progress', 'reject', 'terminal'])
         self.assertEqual(rows[0]['sample']['bytes'], 100)
         self.assertEqual(rows[-1]['stage'], 'read_events')
         self.assertNotIn('snapshot', self.calls)
@@ -181,7 +181,7 @@ class CollectorTest(unittest.TestCase):
     def test_completed_series_has_terminal_after_observer_close(self):
         self.collector.arm(); rows = []
         self.collect_with_evidence(lambda row: rows.append((row['kind'], bool(self.closed))))
-        self.assertEqual(rows, [('progress', False), ('heap', False)]*3+[('terminal', True)])
+        self.assertEqual(rows, [('progress', False), ('heap', False)]*3+[('reject', True), ('terminal', True)])
 
     def test_eof_and_truncated_events_block(self):
         self.chunks = [event()[:-2], None]
@@ -236,6 +236,30 @@ class CollectorTest(unittest.TestCase):
             with self.subTest(end=end), self.assertRaises(Failure):
                 LiveCollector(self.read, self.close, 2**32, end, clock=lambda: 0)
         self.assertEqual(self.calls, [])
+
+
+    def test_reject_summary_is_bounded_redacted_and_emitted_before_terminal(self):
+        self.collector.arm()
+        self.frames[3]['candidate']['bytes'] = 2**32
+        rows = []
+        with self.assertRaises(Failure):
+            self.collect_with_evidence(rows.append)
+        kinds = [row['kind'] for row in rows]
+        self.assertIn('reject', kinds)
+        reject = next(row for row in rows if row['kind'] == 'reject')
+        self.assertEqual(reject['reject_total'], 1)
+        self.assertEqual(reject['non_event_line_count'], 0)
+        self.assertEqual(reject['rejects'], [dict(reason='wrong_package', event_type='TYPE_VIEW_TEXT_CHANGED')])
+        self.assertNotIn('other.app', repr(reject))
+        self.assertNotIn('private', repr(reject))
+        self.assertLess(kinds.index('reject'), kinds.index('terminal'))
+
+    def test_no_reject_row_when_nothing_was_rejected(self):
+        self.chunks = [event(100, 1000), event(100, 2001), event(2**31+1, 2002), event(3_000_000_000, 2003)]
+        self.collector.arm()
+        rows = []
+        self.collect_with_evidence(rows.append)
+        self.assertNotIn('reject', [row['kind'] for row in rows])
 
 
 if __name__ == '__main__':

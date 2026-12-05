@@ -156,5 +156,50 @@ class ProgressEventsTest(unittest.TestCase):
         self.assertEqual(len(self.parser.samples), 1)
 
 
+class RejectRecordingTest(unittest.TestCase):
+    def setUp(self):
+        self.parser = ProgressEvents(TOTAL)
+
+    def test_rejects_are_bounded_fixed_labels_and_redacted(self):
+        for i in range(40):
+            self.parser.feed(event(count=100, tick=1000+i, package='other.app'))
+        summary = self.parser.reject_summary()
+        self.assertEqual(summary['reject_total'], 40)
+        self.assertEqual(len(summary['rejects']), 32)
+        self.assertEqual(summary['non_event_line_count'], 0)
+        for entry in summary['rejects']:
+            self.assertEqual(set(entry), {'reason', 'event_type'})
+            self.assertIn(entry['reason'], {'wrong_package', 'wrong_event_type', 'wrong_class',
+                                            'text_payload_mismatch', 'content_description_mismatch',
+                                            'record_count_mismatch', 'event_shape_mismatch'})
+        self.assertNotIn('other.app', repr(summary))
+        self.assertNotIn('private', repr(summary))
+
+    def test_non_event_lines_are_counted_not_retained(self):
+        self.parser.feed(b'LD_ARMED\n' + event())
+        summary = self.parser.reject_summary()
+        self.assertEqual(summary['non_event_line_count'], 1)
+        self.assertEqual(summary['reject_total'], 0)
+        self.assertNotIn('LD_ARMED', repr(summary))
+
+    def test_event_shape_mismatch_records_bounded_label_not_raw_text(self):
+        self.parser.feed(b'11-18 01:00:00.123 EventType: TYPE_WINDOW_CONTENT_CHANGED; EventTime: 5; '
+                         b'PackageName: io.github.greprohan.llamadroid; BAD HEADER junk; '
+                         b'[ ClassName: android.widget.TextView; ]; recordCount: 0\n')
+        summary = self.parser.reject_summary()
+        self.assertEqual(summary['reject_total'], 1)
+        self.assertEqual(summary['rejects'], [dict(reason='event_shape_mismatch',
+                                                     event_type='TYPE_WINDOW_CONTENT_CHANGED')])
+        self.assertNotIn('junk', repr(summary))
+        self.assertFalse(self.parser.listener_event_seen)
+
+    def test_reject_recorded_without_raw_text_for_numeric_mismatch(self):
+        parser = ProgressEvents(TOTAL, not_before_uptime_ms=2000)
+        parser.feed(event(10, 1000))
+        summary = parser.reject_summary()
+        self.assertEqual(summary['reject_total'], 1)
+        self.assertEqual(summary['rejects'], [dict(reason='before_cutoff')])
+
+
 if __name__ == '__main__':
     unittest.main()

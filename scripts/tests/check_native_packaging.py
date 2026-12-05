@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,16 @@ class NativePackagingTests(unittest.TestCase):
         cls.stage = cls.project / "app/src/main/jniLibs/arm64-v8a"
         cls.apk = cls.project / "app/build/outputs/apk/debug/app-debug.apk"
         cls.manifest = json.loads((cls.project / "third_party/llama.cpp.json").read_text(encoding="utf-8"))
+        local = ROOT / "local.properties"
+        sdk = None
+        if local.is_file():
+            match = re.search(r"^sdk\.dir=(.+)$", local.read_text(encoding="utf-8"), re.M)
+            if match:
+                sdk = match.group(1).strip()
+        cls.build_env = os.environ.copy()
+        if sdk:
+            cls.build_env["ANDROID_HOME"] = sdk
+            cls.build_env["ANDROID_SDK_ROOT"] = sdk
         cls.build("baseline")
 
     @classmethod
@@ -51,7 +62,8 @@ class NativePackagingTests(unittest.TestCase):
                    else ["bash", str(cls.project / "gradlew")])
         result = subprocess.run(wrapper + ["--no-daemon", "--console=plain", task, *extra],
                                 cwd=cls.project, capture_output=True, text=True,
-                                encoding="utf-8", errors="replace", timeout=180)
+                                encoding="utf-8", errors="replace", timeout=180,
+                                env=getattr(cls, "build_env", None))
         output = result.stdout + result.stderr
         (cls.logs / (label + ".log")).write_text(output, encoding="utf-8")
         if (result.returncode == 0) != success:
