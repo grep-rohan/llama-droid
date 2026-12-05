@@ -104,8 +104,8 @@ class LiveCollector:
         """Stream bounded numeric samples and a terminal outcome to an optional sink.
 
         Heap rows are the sufficient live-progress proof: each is emitted only after
-        both partial snapshots pass the guard, and a series that grows a genuinely
-        partial candidate past 2 GiB is accepted on its own. Progress rows are
+        both partial snapshots pass the guard, and a series containing a bracket that
+        starts with the candidate already above 2 GiB is accepted on its own. Progress rows are
         validated UI events that are optional (platform may deliver none for
         programmatic text) and, when present, must not exceed the heap-measured size.
         The sink owns persistence and must return promptly.
@@ -181,7 +181,7 @@ class LiveCollector:
                 # with the screenshot channel). Progress rows, when delivered, stay
                 # recorded and must not exceed the heap-measured candidate size.
                 if (len(heaps) >= 3
-                        and heaps[0]['candidate_bytes_before'] < 2**31 < heaps[-1]['candidate_bytes_after']
+                        and any(h['candidate_bytes_before'] > 2**31 for h in heaps)
                         and (not progress or progress[-1]['bytes'] <= heaps[-1]['candidate_bytes_after'])):
                     stage, reason = 'read_events', 'event_read_or_validation_failed'
                     self._events.finish()

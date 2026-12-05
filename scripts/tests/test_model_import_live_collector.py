@@ -83,6 +83,26 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(self.calls.count('memory'), 3)
         self.assertEqual(self.closed, [22])
 
+    def test_series_without_a_bracket_starting_above_two_gib_cannot_pass(self):
+        # Re-scope alignment: MI-21 requires heap sampled while the copy is already
+        # >2 GiB, i.e. a bracket whose candidate_bytes_before exceeds 2 GiB. A series
+        # whose last bracket merely CROSSES 2 GiB (after > 2^31, no before > 2^31)
+        # must not succeed, even with three rows.
+        self.collector.arm()
+        self.chunks = []
+        limit = 2**31
+        self.frames = []
+        for size in [100, limit-148, limit-48]:
+            for n in [size, size+50]:
+                frame = copy.deepcopy(self.expected)
+                frame['candidate'].update(mode=0o100600, links=1, bytes=n)
+                self.frames.append(frame)
+        self.assertGreater(self.frames[-1]['candidate']['bytes'], limit)  # last after crosses
+        self.assertLess(self.frames[-2]['candidate']['bytes'], limit)      # but no before crosses
+        with self.assertRaises(Failure): self.collect()
+        self.assertEqual(self.calls.count('memory'), 3)
+        self.assertEqual(self.closed, [22])
+
     def test_no_arm_means_no_snapshot_or_memory(self):
         with self.assertRaises(Failure): self.collect()
         self.assertEqual(self.calls, [])
