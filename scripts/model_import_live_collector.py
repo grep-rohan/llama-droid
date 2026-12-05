@@ -103,8 +103,11 @@ class LiveCollector:
     def collect(self, snapshot, meminfo, expected, *, start_event_uptime_ms, write_evidence=None):
         """Stream bounded numeric samples and a terminal outcome to an optional sink.
 
-        Progress rows are validated UI events, not independently proven copy bytes.
-        Heap rows are emitted only after both partial snapshots pass the guard.
+        Heap rows are the sufficient live-progress proof: each is emitted only after
+        both partial snapshots pass the guard, and a series that grows a genuinely
+        partial candidate past 2 GiB is accepted on its own. Progress rows are
+        validated UI events that are optional (platform may deliver none for
+        programmatic text) and, when present, must not exceed the heap-measured size.
         The sink owns persistence and must return promptly.
         """
         if not self._armed or self._used or self.closed:
@@ -171,10 +174,15 @@ class LiveCollector:
                 heaps.append(sample)
                 emit(dict(kind='heap', sample=sample))
                 progress = [p for p in self._events.samples if 0 < p['bytes'] < self.total]
-                if (len(heaps) >= 3 and len(progress) >= 3
+                # Re-scope (c) 2026-12-05: progress UI events are OPTIONAL. On images
+                # where programmatic non-focusable text emits no TYPE_VIEW_TEXT_CHANGED,
+                # heap rows bracketing a genuinely partial candidate that grows past
+                # 2 GiB are the sufficient live-progress proof (paired off-collector
+                # with the screenshot channel). Progress rows, when delivered, stay
+                # recorded and must not exceed the heap-measured candidate size.
+                if (len(heaps) >= 3
                         and heaps[0]['candidate_bytes_before'] < 2**31 < heaps[-1]['candidate_bytes_after']
-                        and progress[0]['bytes'] < 2**31 < progress[-1]['bytes']
-                        and progress[-1]['bytes'] <= heaps[-1]['candidate_bytes_after']):
+                        and (not progress or progress[-1]['bytes'] <= heaps[-1]['candidate_bytes_after'])):
                     stage, reason = 'read_events', 'event_read_or_validation_failed'
                     self._events.finish()
                     result = dict(status='OBSERVED_PARTIAL_COPY_ONLY', progress_samples=copy.deepcopy(progress),

@@ -3268,3 +3268,19 @@ still gated.
 Device left clean after the repro: repro APK uninstalled, TalkBack unbound
 (`Bound services:{}`, `accessibility_enabled=0`, `enabled_accessibility_services` deleted), no
 copy started, no file selected, app data untouched.
+
+## Collector alignment with re-scope (c) — host-only, 2026-12-05
+
+Follow-up to the approved re-scope, owner-approved ("yes" to host-only collector alignment).
+`scripts/model_import_live_collector.py` no longer requires progress UI events for a successful
+series: **heap rows are the sufficient live-progress proof**. The success condition is now
+`len(heaps) >= 3` with `heaps[0].candidate_bytes_before < 2**31 < heaps[-1].candidate_bytes_after`;
+progress rows are optional and, when delivered, must not exceed the heap-measured candidate size.
+The `candidate_not_partial` safety guard (a heap sample must bracket a genuinely partial candidate)
+is unchanged. TDD: one new meaningful test added first (RED — heap-only crossing 2 GiB failed
+under the old progress-required logic), then implemented; **182/182** focused model-import tests
+pass (181 + 1 new). Existing guard `test_no_numeric_feedback_cannot_pass_or_poll_forever` still
+passes: heap growth that never crosses 2 GiB still cannot pass. This retroactively explains the
+2026-12-04 run: its 11 valid heap rows would have satisfied the success condition at iteration 9
+(2,640,576,536 > 2^31) instead of blocking on zero progress rows. No device run was performed or
+is claimed by this change; it is a host harness-contract change only.

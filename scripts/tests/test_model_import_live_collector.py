@@ -60,6 +60,29 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(self.closed, [22])
         self.assertTrue(self.collector.closed)
 
+    def test_heap_only_series_crossing_two_gib_succeeds_without_progress_events(self):
+        # Re-scope (c) 2026-12-05: TYPE_VIEW_TEXT_CHANGED is platform-unavailable
+        # for programmatic non-focusable text on the test image, so progress UI
+        # events must NOT be required. Heap rows bracketing a genuinely partial
+        # candidate that grows past 2 GiB are the sufficient live-progress proof
+        # (paired with the separate screenshot channel for the on-screen number).
+        self.collector.arm()
+        self.chunks = []  # no progress events arrive during collection
+        self.frames = []
+        for size in [100, 2**31+1, 3_000_000_000]:
+            for n in [size, size+50]:
+                frame = copy.deepcopy(self.expected)
+                frame['candidate'].update(mode=0o100600, links=1, bytes=n)
+                self.frames.append(frame)
+        result = self.collect()
+        self.assertEqual(result['status'], 'OBSERVED_PARTIAL_COPY_ONLY')
+        self.assertEqual(result['progress_samples'], [])
+        self.assertEqual(len(result['heap_samples']), 3)
+        self.assertTrue(result['sampled_not_peak_heap'])
+        self.assertFalse(result['committed_import_proven'])
+        self.assertEqual(self.calls.count('memory'), 3)
+        self.assertEqual(self.closed, [22])
+
     def test_no_arm_means_no_snapshot_or_memory(self):
         with self.assertRaises(Failure): self.collect()
         self.assertEqual(self.calls, [])
