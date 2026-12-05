@@ -3074,3 +3074,197 @@ original rotation restored. No app-data clear, S25 contact, basic Cancel retest,
 new test APK or native inference. This resolves the observer blocker and the
 bounded active-import rotation case, not full MI-21. Further cases require fresh
 current model-aware baselines, not the old empty-store helper or deleted sources.
+
+## Emulator live-positive attempt — transport deadline blocker — 2026-11-27
+
+**2026-11-27 — one approved fresh synthetic 4 GiB SAF replacement on emulator-5554 only; live series BLOCKED, copy committed and safely cleaned.**
+
+Scope (owner approved "proceed as-is"): one fresh 4 GiB fixture source via SAF, one tap, real LiveCollector callbacks (>=3 partial numeric points + >=3 heap intervals >2 GiB), committed-copy verify, remove only the generated source, bookkeeping, docs. No force-stop/settings/app-data clear/inference/S25/basic Cancel. `.cache` evidence ignored for truth. No retry on failure. No production edits.
+
+First the live selection was reconciled to the actual parent: the active fixture (inode 1024373, name_sha256 `8f4e46de…`, pending=false, epoch `1c99577a…`) matched only the home-observer case (`mi-21-emulator-home-observer-20261119T162142Z`, `active-final.json`), verified by `m.state(d) == load(parent/active-final.json)` — not the progress case (`004307Z`, inode 1024047, stale BLOCKED active-final) or the journal case (`094234Z`, inode 1024059). The untracked harness runner (`.cache/model-import/mi21_emu_live_positive_runner.py`, no production change) had its PARENT redirected from `004307Z` to the home-observer case and the create() guard decoupled from the progress pointer (now: `m.state(d)[0] == load(PARENT/'active-final.json')`).
+
+create() output READY: evidence `.cache/model-import/mi-21-emulator-live-positive-20261127T175840Z/`, new source ready (nonce `ccce1d95cb2f44758a6ec3743dcc1437`, 4,294,967,296 bytes synthetic header-only fixture, not an inference model), parent preserved, S25 untouched. approval.json auto-saved: `{owner_reply: yes, only_emulator_5554_qemu_1: true, one_SYNTHETIC_4GiB_SAF_replacement: true, prior_fixture_case: home-observer case, no_settings_force_stop_S25_or_Cancel: true}`. The app was launched first (`am start`), idle verified (target focused, import button enabled, import_status ready=true) before create.
+
+Actual results — **status BLOCKED**:
+
+| Check | Observed result |
+|---|---|
+| Copy and commit | Copy completed and committed: `active-after-resolved.json` → `active-final.json`: inode **1024379**, 4,294,967,296 bytes, name_sha256 `b8967b16…`, epoch `1c99577a…` unchanged, pending=false. `first-partial.json`: partial candidate inode 1024379 at **194,813,952 bytes**, prefix_sha256 `14394d5b…` (scoped prefix binding matched the fixture-ready stat). Same inode partial candidate committed (`first-partial.json` candidate inode == `active-final.json` payload inode). |
+| Live series | **BLOCKED — not proven.** `live-evidence.json` was NOT saved: `collector.collect` threw `transport deadline expired` (observer teardown verified exit 124; `live_series_proven: false`). No numeric in-flight samples, no heap intervals, no commit-proof (`postflight_error: unproven committed-copy metadata`). |
+| Cleanup | Recover path succeeded (cleanup_error null). `fixture-cleanup.json`: `owned_fixture_source_removed: true`, `owner_sources_not_touched: true`. Only the generated source was removed; **new private synthetic 4 GiB copy (inode 1024379) remains selected**. APK/UID identity unchanged (`identity-final.json` == `identity-before.json`); rotation unchanged (wm_user_rotation free, accelerometer 1, user_rotation 0). |
+| Bookkeeping | `batch-audit.json`: status `BLOCKED_LIVE_OBSERVATION_WITH_SAFE_COMPLETED_COPY_CLEANUP`; 37 parent files byte-preserved; 41 owner-file hashes matched before bookkeeping; evidence hashes retained; `full_MI21_passed: false`. No S25, basic Cancel, force-stop, settings/data clear or MI-22 action. |
+
+Evidence: `.cache/model-import/mi-21-emulator-live-positive-20261127T175840Z/` (`result.json`, `stage.json`, `active-final.json`, `production-final.json`, `identity-final.json`, `fixture-cleanup.json`, `batch-audit.json`, and under `live-positive/`, `active-after-resolved.json`, `first-partial.json`, `source-selected.json`, `resolved-observations.json`). The committed-copy metadata is preserved by `active-final.json`, not by the postflight proof, which was not saved. No inference or body-integrity claim.
+
+No second import, S25 access, Cancel retest, settings or MI-22 test. Full MI-21 remains open.
+
+## Host-only postflight/observer fixes — 2026-11-27 (no device I/O)
+
+One uncommitted host-only slice, no device action, no imports, no builds. Scope: make
+failures in `scripts/model_import_postflight.py` carry a bounded public reason instead of
+a bare `unproven committed-copy metadata`, and raise the emulator live-positive runner's
+observer lease so a full 4 GiB copy can finish inside the lease window.
+
+Changes:
+
+- `scripts/model_import_postflight.py` — `_require(condition, reason)` now raises
+  `Failure('unproven committed-copy metadata: ' + reason)` with a bounded label per
+  check (root/legacy/digests/entry shape/record/payload size/active/source/candidate/prefix/process/identity/UI, ~24 sites). `verify_committed` and `read_committed` keep Failure-only behavior with no raw diagnostics. No guard relaxed.
+- `.cache/model-import/mi21_emu_live_positive_runner.py` (ignored, untracked harness) — event-reader lease 30→60 s; close-deadline grace +33→+63 s. Postflight deadline remains `time.monotonic()+85` (unchanged, keep). Same guards/no production change.
+- `scripts/tests/check_native_packaging.py` — temp packaging copy inherits `ANDROID_HOME`/`ANDROID_SDK_ROOT` from the parent `sdk.dir` env instead of copying the ignored local `local.properties` (unrelated env fix; host-only).
+
+Verification: `PYTHONPATH=scripts py -m unittest discover -s scripts/tests -p '*.py'` = **281 OK** (was 280, one env failure fixed). No app/build inputs changed; no Gradle run.
+
+This does not claim device evidence: the postflight fix makes failure reasons legible; the lease fix is a hypothesis for the 2026-11-27 blocked run, not proven by device re-observation. No import, live series, commit-proof, S25, inference, MI-22 or settings change.
+
+## MI-21 live-positive retry — emulator 2026-11-29 — BLOCKED (safe completed-copy cleanup)
+
+One owner-approved fresh emulator-5554 4 GiB synthetic replacement (retry of the
+2026-11-27 batch after lease fix). `create()` passed with the current fixture
+re-pointed as parent (`mi-21-emulator-live-positive-20261127T175840Z/active-final.json`,
+inode 1024379, 4 GiB synthetic header-only fixture). Stale pointer backed up to
+`.cache/model-import/mi-21-emulator-live-positive-current-path.txt.bak`.
+
+Actual results — **status BLOCKED**:
+
+| Check | Observed |
+|---|---|
+| Copy and commit | First partial candidate inode **1024438** at **165,150,744 bytes**, prefix `5bc55cdd…`; committed at 4,294,967,296 bytes, epoch `1c99577a…` unchanged (`first-partial.json`, `commit-proof.json`). `commit-proof.json` = **COMMITTED_COPY_METADATA_VERIFIED**, `same_candidate_promoted: true`, `inflight_progress_or_heap_proven: false`. |
+| Live series | **BLOCKED — not proven.** Observer teardown verified exit 124; `live-evidence.json` NOT saved. collect threw `strictly partial candidate with complete fixture prefix required` — the candidate reached full size before the collector reached its first before-bracket (no numeric in-flight samples, no heap intervals). `live_series_proven: false`. One-run harness: no retry. |
+| Cleanup | Recover path succeeded: `fixture-cleanup.json` — `owned_fixture_source_removed: true`, `owner_sources_not_touched: true`. Only the generated source was removed; **new private synthetic 4 GiB copy (inode 1024438) remains selected**. `production-final.json`, `identity-final.json`, `rotation-final.json` recorded; parent ledger hashes preserved and owner-file hashes re-verified inside the run. |
+| Identity | APK/UID/selection unchanged; rotation unchanged (wm free / accelerometer 1, user rotation 0). `S25_contacted: false`; no settings/data clear/inference/MI-22. |
+
+Evidence: `.cache/model-import/mi-21-emulator-live-positive-20261129T121811Z/`
+(`result.json`, `stage.json`, `active-final.json`, `fixture-cleanup.json`,
+`live-positive/first-partial.json`, `live-positive/commit-proof.json`,
+`live-positive/active-after-resolved.json`). No second import, S25, Cancel or MI-22.
+The failed run does not recover the live series; a further retry requires new
+scope.
+
+## MI-21 live-positive retry — emulator 2026-11-29 — BLOCKED (heap evidence saved, no progress rows)
+
+One owner-approved fresh emulator-5554 4 GiB synthetic replacement (retry of the
+130243Z case, parent = `mi-21-emulator-live-positive-20261129T130243Z`). `approval.json`:
+`{owner_reply: yes, only_emulator_5554_qemu_1: true, one_SYNTHETIC_4GiB_SAF_replacement: true,
+prior_fixture_case: mi-21-emulator-live-positive-20261129T130243Z,
+no_settings_force_stop_S25_or_Cancel: true}`. The current pointer was backed up to
+`mi-21-emulator-live-positive-current-path.txt.backup20261129T130243` before re-pointing to
+`mi-21-emulator-live-positive-20261129T131537Z/`. One `--run` only (no retry). Emulator-only;
+S25/data clear/inference/MI-22 untouched.
+
+Actual results — **status BLOCKED**:
+
+| Check | Observed |
+|---|---|
+| Copy and commit | `first-partial.json`: candidate inode **1024002** at **407,371,800 bytes**, prefix `6f2af7b…` (scoped prefix binding). `active-final.json` / `production-final.json`: payload inode **1024002**, 4,294,967,296 bytes, name_sha256 `618dec56…`, epoch `1c99577a…` unchanged, pending=false. |
+| Live evidence | `live-evidence.json` saved (JSONL, buffered=line): **5 heap rows, 0 progress rows**. Rows: inode 1024002, all partial before and after; before→after bytes: 1,008,467,992→1,495,007,256; 1,837,629,464→2,208,563,224; 2,492,555,264→2,856,845,336; 3,109,552,152→3,370,016,768; 3,657,170,968→4,070,309,912; java Native 29,845/29,869 KiB; total PSS 54,974/55,524/55,260/55,082/55,053 KiB; sampled_not_peak_heap=true. Terminal row: **INCOMPLETE**, stage `before_meminfo`, reason `candidate_not_partial`, observer_closed=true, candidate_bytes=4294967296. |
+| Observer teardown | `result.json` observer_exit=124 (verified). `live_series_proven: false` — collector threw `strictly partial candidate with complete fixture prefix required` (candidate reached full 4 GiB between heap sample and before-bracket; `before_meminfo` stage). |
+| Postflight | `commit-proof.json` = **COMMITTED_COPY_METADATA_VERIFIED** (same candidate 1024002, epoch unchanged); `same_candidate_promoted: true`; `body_integrity_proven: false`; `inflight_progress_or_heap_proven: false`; `external_source_cleanup_verified: false`. |
+| Cleanup | `fixture-cleanup.json` — `owned_fixture_source_removed: true`, `owner_sources_not_touched: true`. Only the generated source was removed; **new private synthetic 4 GiB copy (inode 1024002) remains selected**. `result.json`: external_source_removed=true, S25_contacted=false, full_MI21_passed=false. |
+| Identity/rotation | `identity-final.json`: uid 10234, sha256 `76284abe…`, 79,332,034 bytes. Rotation: wm free / accelerometer 1 / user_rotation 0. `stage.json`: BLOCKED, source_cleanup_due=false. |
+
+Evidence: `.cache/model-import/mi-21-emulator-live-positive-20261129T131537Z/`
+(`result.json`, `stage.json`, `active-final.json`, `production-final.json`, `identity-final.json`,
+`rotation-final.json`, `fixture-cleanup.json`, `live-positive/` incl. `live-evidence.json`,
+`commit-proof.json`, `first-partial.json`, `source-selected.json`). No second import, S25, Cancel
+or MI-22.
+
+**Honest reading — heap path works, progress path emits nothing.** Heap rows prove the event sink
+(buffered JSONL), pump loop, before/after bracket and `verify_live_heap` guard all work. Progress
+was empty across all 6 iterations: either the app never fires `TYPE_VIEW_TEXT_CHANGED` for
+`import_progress_text` (the view has no `accessibilityLiveRegion` — only `import_status` has
+polite live-region), or events arrive but are rejected by the strict `_EVENT` regex
+(PackageName/Text/ContentDescription/`recordCount: 0` footer). Neither is proven without live
+event-shape evidence; do not claim live progress proof. The 6th iteration fails at `before_meminfo`
+because the candidate is already full-size by then (terminal row: `candidate_not_partial`,
+candidate_bytes=4294967296), so `live_series_proven` stays false and the series cannot be
+promoted as proven. Do NOT re-run `--run` for this case (one-run harness).
+
+Remaining: (1) option 1 — bounded harness observability (record bounded event-shape reject
+reasons into `live-evidence.json`) + owner-approved live re-run, diagnostic before retry;
+(2) accept BLOCKED status and keep honest docs. Both need new owner scope/approval.
+
+## App-refresh live-region fix + emulator live-positive — 2026-12-04 — BLOCKED (heap evidence, zero progress rows)
+
+Owner chose option (B): fresh audited fixture; the pinned `mi-20` `production.apk`
+(sha256 `76284abe…`) was **not** overwritten. One layout-only change: `import_progress_text`
+gains `accessibilityLiveRegion="polite"` (matching `import_status`). Rebuilt debug APK sha256
+`c88f862e63123ba3853629b861be3844000f00d62184d97a2086252f2c299eca` (79,332,943 bytes), audited
+in `.cache/model-import/mi-21-app-refresh-20261204T164113Z/`; reinstalled on emulator-5554
+(`adb install -r`, data preserved). Fresh parent baseline `mi-21-app-refresh-parent-20261204T164113Z`
+(verified finals copied + fresh `identity-final.json`); current pointer backed up to
+`.backup20261204T164113Z` then deleted; runner PARENT repointed. `approval.json`:
+`{owner_reply: yes, only_emulator_5554_qemu_1: true, one_SYNTHETIC_4GiB_SAF_replacement: true,
+prior_fixture_case: mi-21-app-refresh-parent-20261204T164113Z, no_settings_force_stop_S25_or_Cancel: true}`.
+One `--run` on fresh case `mi-21-emulator-live-positive-20261204T164546Z` (consumed; no retry).
+
+Actual results — **status BLOCKED**:
+
+| Check | Observed |
+|---|---|
+| Copy and commit | `first-partial.json`: candidate inode **1024471** at **191,365,144 bytes**, prefix `503dd450…`. `commit-proof.json` = **COMMITTED_COPY_METADATA_VERIFIED**; `same_candidate_promotion_proven: true`; epoch `1c99577a…` unchanged, size 4,294,967,296, pending=false. |
+| Live evidence | `live-evidence.json`: **13 rows — 11 heap, 1 reject, 1 terminal; 0 progress rows.** Heap rows (all `partial_candidate_before_and_after: true`, inode 1024471, pid 3825, uid 10234, start_ticks 53292, `sampled_not_peak_heap: true`), candidate before→after bytes: 370,147,352→592,011,264; 773,799,936→1,239,154,712; 1,240,465,432→1,242,824,728; 1,243,349,016→1,246,232,600; 1,247,805,464→1,248,858,112; 1,248,858,112→1,249,902,616; 1,250,426,904→1,251,737,624; 1,252,524,056→1,703,776,256; 2,323,382,296→2,640,576,536; 2,829,058,072→3,197,370,392; 3,466,854,424→**3,800,563,736**. java native heap 29,237–29,365 KiB; total PSS 54,934–56,647 KiB. Reject row: `reject_total: 73`, all shown rejects `wrong_event_type` (TYPE_WINDOW_STATE_CHANGED / TYPE_WINDOW_CONTENT_CHANGED). Terminal row: **INCOMPLETE**, stage `after_meminfo`, reason `candidate_not_partial`, observer_closed=true, candidate_bytes=4,294,967,296. |
+| Observer teardown | `result.json` observer_exit=124 (verified); `live_series_proven: false` — collector threw `strictly partial candidate with complete fixture prefix required` (same harness-timing guard as 11-29: the copy reached full size before the collector's before-bracket sampled a partial candidate). |
+| UI state | `post-tap-windows.json`: `focused_documentsui_matches: 0` — app regained focus after source tap and was foreground during the copy. `ui-after-resolved.json`: target focused, no keyguard, rotation 0. |
+| Cleanup | External source removed; new private synthetic 4 GiB copy remains selected; owner sources untouched; S25 not contacted (`S25_contacted: false`). |
+| Identity/rotation | `identity-final.json`: uid 10234, sha256 `c88f862e…`, 79,332,943 bytes (the refreshed APK). Rotation unchanged. |
+
+Evidence: `.cache/model-import/mi-21-emulator-live-positive-20261204T164546Z/` (incl.
+`live-positive/live-evidence.json`, `first-partial.json`, `commit-proof.json`,
+`picker-selection.json`, `post-tap-windows.json`, `ui-after-resolved.json`) and
+`.cache/model-import/mi-21-app-refresh-20261204T164113Z/apk-audit.json`.
+
+**Honest reading.** The stat/heap channel now produces 11 valid in-flight rows spanning
+353 MiB → 3,624 MiB on one stable partial candidate — heap/live-memory observability is proven.
+The progress-text channel produced **zero** rows again despite the live-region attribute. The
+bounded reject labels prove no `TYPE_VIEW_TEXT_CHANGED` event ever arrived (all 73 rejects were
+window events). Root cause isolated the next day (below). Do NOT re-run this case (one-run
+harness); pointer `…164546Z` is consumed.
+
+## Progress-event root cause — throwaway repro — 2026-12-05 — platform proven; owner-approved re-scope (c)
+
+Option (b): a minimal **non-product** throwaway APK (`io.github.greprohan.a11yrepro`, built
+directly with aapt2/javac/d8/apksigner; 12,691 bytes; source and captures in
+`.cache/model-import/a11y-repro/`; gitignored; never entered the repo or any fixture chain).
+It updates three TextViews programmatically every 200 ms: **RL-** (`accessibilityLiveRegion=polite`,
+direct child), **RP-** (no live region), **RG-** (inside a container that starts GONE and flips
+VISIBLE at t=2 s — mirrors the `import_progress_text` pattern). Observed with the collector's
+exact command (`timeout -s INT 12 uiautomator events`).
+
+| Condition | `TYPE_VIEW_TEXT_CHANGED` | What actually arrived |
+|---|---|---|
+| No a11y service bound (matches the real run's device state) | **0** | 174× `TYPE_WINDOW_CONTENT_CHANGED` with `CONTENT_CHANGE_TYPE_TEXT` but **empty `Text: []` payload**; 1× window-state. All 175 events from the repro package. |
+| TalkBack bound and confirmed active (`Bound services:{label=TalkBack…}`, process running) | **0** | identical — same payload-less content-change events. |
+
+Supplementary facts: `uiautomator dump` fails with `could not get idle state` while text updates
+continuously (repro artifact; the screenshot channel does not depend on idle). The earlier
+Settings probe (`com.google.android.settings.intelligence` search field, 3 events) fired
+`TEXT_CHANGE_TYPE_COMMITTED_BY_IME` on a **focusable EditText** — the only text path that works.
+
+**Conclusion — platform, not app.** On this Android 17/API 37 image, programmatic `setText()` on
+non-focusable TextViews never produces `TYPE_VIEW_TEXT_CHANGED`; that event type is
+IME/focusable-EditText-only. `accessibilityLiveRegion` makes no difference, with or without
+TalkBack bound; the platform delivers programmatic text updates only as payload-less
+`WINDOW_CONTENT_CHANGED`. The app was never dropping events — the event-based progress channel
+cannot carry progress for this view pattern. Option (a) (app-side a11y tweaks) is dead.
+
+**Owner-approved re-scope (c), 2026-12-05:** MI-21 live-progress proof is re-scoped to the two
+channels that already work and are already recorded:
+
+1. **Screenshot visual channel** — `scripts/model_import_visual_progress.py` (host-tested; does
+   not rely on accessibility events or UI idle), emulator-PASS 2026-11-18: four screenshots tied
+   to the same 4 GiB candidate showed 863,240,216 → 1,604,059,160 → 2,434,269,208 →
+   3,531,603,992 bytes (20/37/56/82 %).
+2. **Stat/heap channel** — the 2026-12-04 run above: 11 valid in-flight heap rows, one stable
+   partial candidate, 353 MiB → 3,624 MiB, `sampled_not_peak_heap: true`.
+
+The event-based progress sub-channel (`TYPE_VIEW_TEXT_CHANGED` collection) is documented as
+**platform-unavailable** for programmatic non-focusable text on this image, with the repro
+evidence attached above. No collector/guard code was changed by the re-scope; future live runs
+should treat heap rows + screenshot progress as the proof pair and must not require progress
+events. MI-21's remaining acceptance items (physical-S25 scope, MI-22/MI-23) are unchanged and
+still gated.
+
+Device left clean after the repro: repro APK uninstalled, TalkBack unbound
+(`Bound services:{}`, `accessibility_enabled=0`, `enabled_accessibility_services` deleted), no
+copy started, no file selected, app data untouched.
